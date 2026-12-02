@@ -28,7 +28,11 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
+    hideAfterSec: false
+    maxCharsPerLine: false
     panelDistance: false
+    panelDown: false
+    panelRight: false
     rsgSecret: false
     testImage: false
     testImage2: false
@@ -47,6 +51,10 @@
       testImage: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       testImage2: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       panelDistance: !<float> 60.000000
+      panelDown: !<float> 10.000000
+      panelRight: !<float> 6.000000
+      maxCharsPerLine: !<float> 32.000000
+      hideAfterSec: !<float> 5.000000
   ScriptTypes:
     -
       {}
@@ -56,3 +64,7 @@
     - '// @input Asset.Texture testImage {"hint":"Test image 1 (key 1), e.g. Props/med-label.png."}'
     - '// @input Asset.Texture testImage2 {"hint":"Test image 2 (key 2), e.g. Props/med-label-BLURRY.png."}'
     - '// @input float panelDistance = 60 {"hint":"Panel distance in front of the camera, cm."}'
+    - "// @input float panelDown = 10 {\"hint\":\"How far below eye line the panel's top edge sits, cm (10 cm at 60 cm is about 9.5 degrees down).\"}"
+    - '// @input float panelRight = 6 {"hint":"How far right of center the panel sits, cm (6 cm at 60 cm is about 6 degrees)."}'
+    - '// @input float maxCharsPerLine = 32 {"hint":"Characters per panel line (the 6-line cap is counted on these lines)."}'
+    - '// @input float hideAfterSec = 5 {"hint":"Seconds the panel stays after reading ends, then it hides."}'
