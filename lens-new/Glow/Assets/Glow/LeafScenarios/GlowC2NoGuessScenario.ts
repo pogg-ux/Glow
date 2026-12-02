@@ -3,7 +3,7 @@
 // Test image switch ON, test image 2 = Props/med-label-BLURRY.png, through the real vision call.
 // Pass = gate rejects; panel shows only "I can't read that clearly. Move a little closer.";
 // no label text is ever shown, and nothing is spoken.
-// Source lives in leaf/scenarios/; `npm run sync-core` copies it into lens/Assets/Glow/LeafScenarios/.
+// Source lives in leaf/scenarios/; `npm run sync-core` copies it into lens-new/Glow/Assets/Glow/LeafScenarios/.
 
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"

@@ -3,7 +3,7 @@
 // switch -> texture -> OpenAI vision via RSG -> ReadResult -> ConfidenceGate -> panel.
 // Pass = gate says read, and the panel pages (max 6 lines each) show the label word for word (whitespace-insensitive),
 // including the three key phrases.
-// Source lives in leaf/scenarios/; `npm run sync-core` copies it into lens/Assets/Glow/LeafScenarios/.
+// Source lives in leaf/scenarios/; `npm run sync-core` copies it into lens-new/Glow/Assets/Glow/LeafScenarios/.
 
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"

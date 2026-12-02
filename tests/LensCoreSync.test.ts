@@ -5,7 +5,7 @@ import { check } from "../tools/sync-core.mjs";
 import { MED_LABEL_KEY_PHRASES, MED_LABEL_LINES } from "../leaf/scenarios/GlowProps";
 
 describe("lens copies", () => {
-  it("lens/Assets/Glow/Core and LeafScenarios match their sources (run `npm run sync-core` if this fails)", () => {
+  it("lens-new/Glow/Assets/Glow/Core and LeafScenarios match their sources (run `npm run sync-core` if this fails)", () => {
     expect(check()).toEqual([]);
   });
 });
