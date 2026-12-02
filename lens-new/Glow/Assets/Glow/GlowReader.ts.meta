@@ -1,0 +1,58 @@
+- !<AssetImportMetadata/bd96d025-0250-46a5-a903-754624ff2d5a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> a1c4427a-b501-41c0-a6df-6b978b44d058
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> a1c4427a-b501-41c0-a6df-6b978b44d058
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 195c4621-fea9-4c7b-9fc0-87bd6aa3fe38
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/195c4621-fea9-4c7b-9fc0-87bd6aa3fe38>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  ComponentUid: 0ff45aff-81c5-473d-b4b1-0c89127d73a9
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    panelDistance: false
+    rsgSecret: false
+    testImage: false
+    testImage2: false
+    useTestImage: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - rsgSecret: !<reference.JsonAsset> 00000000-0000-0000-0000-000000000000
+      useTestImage: true
+      testImage: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      testImage2: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      panelDistance: !<float> 60.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Asset.JsonAsset rsgSecret {"hint":"Assets/Local/RsgSecret.json: {\"openai\": \"<token>\"}. Gitignored; never printed."}'
+    - '// @input bool useTestImage = true {"hint":"Test image switch: on = send a prop image from docs/props instead of the live camera frame."}'
+    - '// @input Asset.Texture testImage {"hint":"Test image 1 (key 1), e.g. Props/med-label.png."}'
+    - '// @input Asset.Texture testImage2 {"hint":"Test image 2 (key 2), e.g. Props/med-label-BLURRY.png."}'
+    - '// @input float panelDistance = 60 {"hint":"Panel distance in front of the camera, cm."}'

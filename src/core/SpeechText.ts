@@ -14,8 +14,10 @@
  * The panel still shows the printed text.
  */
 
-import { findDates, spokenDate, type FoundDate } from "./DateReader";
-import { findRomanNumerals, spokenRoman, type FoundRoman } from "./RomanNumerals";
+import { findDates, spokenDate } from "./DateReader";
+import type { FoundDate } from "./DateReader";
+import { findRomanNumerals, spokenRoman } from "./RomanNumerals";
+import type { FoundRoman } from "./RomanNumerals";
 import { splitWords } from "./WordTimer";
 
 export interface SpeechReplacement {

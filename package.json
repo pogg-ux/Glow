@@ -5,11 +5,13 @@
   "description": "Glow core: pure TypeScript reading-help logic for Snap Specs (no Lens Studio dependency).",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "node tools/sync-core.mjs --check && vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync-core": "node tools/sync-core.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

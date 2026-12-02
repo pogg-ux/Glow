@@ -5,7 +5,8 @@
  * partial or repaired text.
  */
 
-import { parseReadResult, type ParseOutcome, type ReadResult } from "./ReadResult";
+import { isParseFailure, parseReadResult } from "./ReadResult";
+import type { ParseOutcome, ParseSuccess, ReadResult } from "./ReadResult";
 
 export const CANT_READ_MESSAGE = "I can't read that clearly. Move a little closer.";
 
@@ -37,9 +38,9 @@ export function gate(outcome: ParseOutcome, options: GateOptions = {}): GateDeci
   const minConfidence = options.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
   const minChars = options.minChars ?? 1;
 
-  if (!outcome.ok) return reject("parse-error", outcome.error);
+  if (isParseFailure(outcome)) return reject("parse-error", outcome.error);
 
-  const r: ReadResult = outcome.value;
+  const r: ReadResult = (outcome as ParseSuccess).value;
   if (r.unreadable) return reject("unreadable");
   if (!(r.confidence >= minConfidence)) {
     return reject("low-confidence", `confidence ${r.confidence} < ${minConfidence}`);

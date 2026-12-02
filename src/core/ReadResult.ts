@@ -16,9 +16,26 @@ export interface ReadResult {
   unreadable: boolean;
 }
 
-export type ParseOutcome =
-  | { ok: true; value: ReadResult }
-  | { ok: false; error: string };
+export interface ParseSuccess {
+  ok: true;
+  value: ReadResult;
+}
+
+export interface ParseFailure {
+  ok: false;
+  error: string;
+}
+
+export type ParseOutcome = ParseSuccess | ParseFailure;
+
+/**
+ * Type guard for a failed parse. Use this instead of `if (!outcome.ok)`: Lens Studio's compiler
+ * runs without strict null checks and does not narrow on the boolean `ok`, so `outcome.error`
+ * fails to compile there (TS2339) even though it passes our strict check.
+ */
+export function isParseFailure(outcome: ParseOutcome): outcome is ParseFailure {
+  return outcome.ok === false;
+}
 
 /** Word confidence levels mapped to numbers. */
 export const CONFIDENCE_LEVELS: Readonly<Record<string, number>> = {
