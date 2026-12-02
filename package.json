@@ -1,0 +1,16 @@
+{
+  "name": "glow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Glow core: pure TypeScript reading-help logic for Snap Specs (no Lens Studio dependency).",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
