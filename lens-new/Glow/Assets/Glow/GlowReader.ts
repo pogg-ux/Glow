@@ -204,9 +204,15 @@ export class GlowReader extends BaseScriptComponent {
         report.error = "discarded"
         return report
       }
-      // Evidence for leaf/results.md: the model's exact reply, logged before the gate decides
-      // (the Logger is developer-only; the user only ever sees the panel).
-      print("[Glow] raw reply (" + source + "): " + raw)
+      // Evidence for leaf/results.md: the model's exact reply, logged before the gate decides.
+      // Privacy (safety rule 5): the full text is logged ONLY for a prop test image in the Lens Studio
+      // editor. A real capture is someone's own label, bill or form, so on device (or reading the live
+      // camera) only the length goes to the log, never the text.
+      if (this.useTestImage && global.deviceInfoSystem.isEditor()) {
+        print("[Glow] raw reply (" + source + "): " + raw)
+      } else {
+        print("[Glow] raw reply (" + source + "): " + raw.length + " chars (text not logged: real capture)")
+      }
       const decision = gate(parseReadResult(raw))
       if (decision.action === "read") {
         this.finish(report, t0, decision, decision.text, "", myGen)
@@ -437,7 +443,8 @@ export class GlowReader extends BaseScriptComponent {
       options.silenceUntilTerminationMs = 600
       options.onTranscriptionUpdateEvent.add((e: AsrModule.TranscriptionUpdateEvent) => {
         if (id !== this.asrSession || !e.isFinal) return
-        print("[Glow] heard: " + e.text)
+        // Privacy: transcripts are logged only in the editor; on device, speech never goes to the log.
+        if (global.deviceInfoSystem.isEditor()) print("[Glow] heard: " + e.text)
         this.onVoice(e.text)
       })
       options.onTranscriptionErrorEvent.add((code: AsrModule.AsrStatusCode) => {
