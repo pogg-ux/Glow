@@ -1,0 +1,32 @@
+# Glow — design decisions
+
+Why Glow works the way it does. Each entry gives the decision, the reason, and where it lives in the code.
+
+---
+
+## Keeps the center of view open
+
+*Decided 2026-12-02.*
+
+The user is looking **at a printed page**, so the page has to stay in the middle of their view. The panel gives up the center to the page.
+
+| Decision | Value | Why |
+|----------|-------|-----|
+| **Below eye line** | Top edge 10 cm below center at 60 cm (about 9.5°) | The page the user holds sits at or below eye level. The panel goes under the line of sight instead of covering the text. |
+| **Slightly off center** | 6 cm right of center at 60 cm (about 6°) | It stays inside the narrow Specs field of view, but the middle stays clear for the page and for pointing at a word. |
+| **Text only, no background panel** | Background, drop shadow and outline all off | Specs is an additive display: black shows as transparent, so a dark panel only dims the real page behind it. Bright text with no box keeps the page visible. |
+| **Max 6 lines per page** | 32 characters per line, 6 lines per page. Longer text pages on as it is read, and "next" skips ahead. | Quick glances work better than reading a block. It also keeps the panel small in the narrow field of view (brief section 8). |
+| **Auto-hide** | 5 s after reading ends | The view clears on its own when the user is done, so nothing stays in front of the page. |
+| **"Hide" voice command** | Clears the panel at once. It also cancels paging and drops a reply still on its way. | The user can always clear their view right away, hands-free. A reply that arrives after "hide" is never shown. |
+
+**Details:**
+- **Numbers stay whole across lines.** A number never wraps away from the number or unit after it: "250 mg", "(555) 010-4477" and "10 days" always stay on one line, so a learning reader never has to join a dose across a line break.
+- **What "reading ends" means today.** TTS isn't built yet, so it means the estimated time to say the last page, at 150 words per minute with a 1 s minimum. When TTS lands, the real end of the audio replaces the estimate.
+- **Messages hide too.** The "I can't read that clearly" message and error messages count as read at once, so they also hide 5 s after they appear. The startup hint "Say 'Read this.'" hides after 5 s as well.
+
+**Where in the code:**
+- `src/core/PanelPager.ts` does the wrapping, the 6-line pages, the no-split numbers and the speaking-time estimate. It's unit-tested in `tests/PanelPager.test.ts`.
+- `lens-new/Glow/Assets/Glow/GlowReader.ts` handles placement, styling, paging, auto-hide, and the "hide"/"next" commands. The distances, characters per line and hide delay are inspector inputs, so they can be tuned in the Preview without code changes.
+- LEAF `glow-c1-read-verbatim` checks that every page has at most 6 lines, that the pages together equal the label, and that "next" and "hide" work.
+
+**Not yet verified:** the angles above are calculated, not measured on glasses. The project only has the Lens Studio Preview (brief section 10).
