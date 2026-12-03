@@ -13,6 +13,7 @@
  * spokenWords lines up 1:1 with the display words (WordTimer.splitWords), so
  * the highlight stays on "12/7" or "II" while the longer phrase is spoken.
  * The panel still shows the printed text.
+ *  - Label abbreviations are spoken as words (see findAbbreviations): "Exp" -> "expiration".
  */
 
 import { findDates, spokenDate } from "./DateReader";
@@ -43,6 +44,43 @@ export interface SpeechPlan {
   romans: FoundRoman[];
 }
 
+export interface FoundAbbreviation {
+  start: number;
+  end: number;
+  raw: string;
+  spoken: string;
+}
+
+/** Safe anywhere, but only in the casings label printers use (never plain lowercase "exp"). */
+const WORD_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  EXP: "expiration", Exp: "expiration",
+  QTY: "quantity", Qty: "quantity",
+  RX: "prescription", Rx: "prescription",
+};
+/** Only right after a number ("250 mg", "2 TABS"): "cap" and "tab" are ordinary words otherwise. */
+const UNIT_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  mg: "milligrams", MG: "milligrams", Mg: "milligrams",
+  ml: "milliliters", mL: "milliliters", ML: "milliliters", Ml: "milliliters",
+  TAB: "tablet", TABS: "tablets", CAP: "capsule", CAPS: "capsules",
+};
+
+/** Label abbreviations that TTS would say as nonsense words ("exp"). Spoken form only. */
+export function findAbbreviations(text: string): FoundAbbreviation[] {
+  const out: FoundAbbreviation[] = [];
+  const word = /(?<!\p{L})([A-Za-z]+)(?![\p{L}\p{N}])/gu;
+  let m: RegExpExecArray | null;
+  while ((m = word.exec(text)) !== null) {
+    const raw = m[1]!;
+    const start = m.index;
+    let spoken = WORD_ABBREVIATIONS[raw];
+    if (spoken === undefined && UNIT_ABBREVIATIONS[raw] !== undefined && /\d\s?$/.test(text.slice(Math.max(0, start - 2), start))) {
+      spoken = UNIT_ABBREVIATIONS[raw];
+    }
+    if (spoken !== undefined) out.push({ start, end: start + raw.length, raw, spoken });
+  }
+  return out;
+}
+
 const SEPARATOR_WORDS: Readonly<Record<string, string>> = { "/": "slash", "-": "dash", ".": "dot" };
 
 /**
@@ -66,8 +104,10 @@ export function buildSpeech(text: string): SpeechPlan {
   // Numeric/ISO dates only: a month-name date is already spoken naturally.
   const dates = findDates(text).filter((d) => d.kind !== "named");
   const romans = findRomanNumerals(text);
+  const abbreviations = findAbbreviations(text);
 
   const replacements = [
+    ...abbreviations.map((a) => ({ start: a.start, end: a.end, raw: a.raw, spoken: a.spoken })),
     ...dates.map((d) => ({ start: d.start, end: d.end, raw: d.raw, spoken: `${spokenNumericDate(d.raw)}, or ${spokenDate(d)}` })),
     ...romans.map((r) => ({ start: r.start, end: r.end, raw: r.raw, spoken: spokenRoman(r) })),
   ]

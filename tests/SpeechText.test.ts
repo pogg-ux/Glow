@@ -16,14 +16,14 @@ describe("SpeechText — dates", () => {
 
   it("keeps punctuation after the alternative", () => {
     expect(buildSpeech("Exp 12/7. Keep cold.").speech)
-      .toBe("Exp 12 slash 7, or December seventh. Keep cold.");
+      .toBe("expiration 12 slash 7, or December seventh. Keep cold.");
     expect(buildSpeech("Pay by 1/15/2027 (due date)").speech)
       .toBe("Pay by 1 slash 15 slash 2027, or January fifteenth, 2027 (due date)");
   });
 
   it("handles several dates", () => {
     expect(buildSpeech("Filled 2026-11-30. Exp 12/7").speech)
-      .toBe("Filled 2026 dash 11 dash 30, or November thirtieth, 2026. Exp 12 slash 7, or December seventh");
+      .toBe("Filled 2026 dash 11 dash 30, or November thirtieth, 2026. expiration 12 slash 7, or December seventh");
   });
 });
 
@@ -46,13 +46,13 @@ describe("SpeechText — roman numerals", () => {
 
   it("dates and romans together", () => {
     expect(buildSpeech("Type II. Exp 12/7").speech)
-      .toBe("Type roman numeral 2. Exp 12 slash 7, or December seventh");
+      .toBe("Type roman numeral 2. expiration 12 slash 7, or December seventh");
   });
 });
 
 describe("SpeechText — alignment and timing", () => {
   it("reads verbatim when nothing is sure", () => {
-    for (const t of ["Exp 12/27", "BP 12/7", "Take 1/2 tablet", "Due December 7", "Take 1 tablet daily."]) {
+    for (const t of ["BP 12/7", "Take 1/2 tablet", "Due December 7", "Take 1 tablet daily."]) {
       const p = buildSpeech(t);
       expect(p.speech).toBe(t);
       expect(p.replacements).toEqual([]);
@@ -79,5 +79,63 @@ describe("SpeechText — alignment and timing", () => {
 
   it("WordTimer refuses a misaligned spokenWords list", () => {
     expect(() => computeWordTimings("a b c", 1000, { spokenWords: ["a"] })).toThrow(RangeError);
+  });
+});
+
+describe("SpeechText — label abbreviations", () => {
+  const say = (t: string) => buildSpeech(t).speech;
+
+  it("speaks EXP / Exp as expiration, keeping the date's spoken form", () => {
+    expect(say("EXP 12/7/2026")).toMatch(/^expiration 12 slash 7 slash 2026, or /);
+    expect(say("Exp: 12/7/2026")).toMatch(/^expiration: 12 slash 7/);
+  });
+
+  it("an ambiguous date after EXP is not guessed: only the abbreviation changes", () => {
+    expect(say("Exp 12/27")).toBe("expiration 12/27");
+  });
+
+  it("expands QTY and RX", () => {
+    expect(say("Qty: 20 tablets")).toBe("quantity: 20 tablets");
+    expect(say("Rx No. 4471")).toBe("prescription No. 4471");
+    expect(say("RX 4471")).toBe("prescription 4471");
+  });
+
+  it("expands MG and ML after a number", () => {
+    expect(say("ZENTROLIX 250 mg tablets")).toBe("ZENTROLIX 250 milligrams tablets");
+    expect(say("5 ML twice daily")).toBe("5 milliliters twice daily");
+    expect(say("10mL")).toBe("10milliliters");
+  });
+
+  it("expands TAB/TABS and CAP/CAPS after a number", () => {
+    expect(say("1 TAB daily")).toBe("1 tablet daily");
+    expect(say("2 TABS daily")).toBe("2 tablets daily");
+    expect(say("1 CAP daily")).toBe("1 capsule daily");
+    expect(say("30 CAPS")).toBe("30 capsules");
+  });
+
+  it("leaves ordinary words alone", () => {
+    expect(say("Replace the cap. Press the tab. A lot of water.")).toBe("Replace the cap. Press the tab. A lot of water.");
+    expect(say("The exp was fine. Magnesium Mg.")).toBe("The exp was fine. Magnesium Mg.");
+    expect(say("LOT 5521")).toBe("LOT 5521");
+    expect(say("tablets and capsules")).toBe("tablets and capsules");
+  });
+
+  it("only changes the spoken form: display words stay aligned and printed", () => {
+    const text = "Exp: 12/7/2026";
+    const plan = buildSpeech(text);
+    expect(splitWords(text).map((w) => w.word)).toEqual(["Exp:", "12/7/2026"]);
+    expect(plan.spokenWords).toHaveLength(2);
+    expect(plan.spokenWords[0]).toBe("expiration:");
+  });
+
+  it("reads the whole demo label with no abbreviation left as a word", async () => {
+    const { readFileSync } = await import("node:fs");
+    const label = readFileSync(new URL("../docs/props/med-label.txt", import.meta.url), "utf8");
+    const speech = say(label);
+    expect(speech).toContain("prescription No. 4471");
+    expect(speech).toContain("250 milligrams");
+    expect(speech).toContain("quantity: 20 tablets");
+    expect(speech).toContain("expiration: 12 slash 7");
+    expect(speech).not.toMatch(/\b(Exp|Qty|Rx|mg)\b/);
   });
 });

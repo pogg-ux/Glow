@@ -131,6 +131,8 @@ export class GlowReader extends BaseScriptComponent {
   wordTimings: WordTiming[] = []
   /** True while audio is playing. */
   speaking = false
+  /** True from the moment a TTS request goes out until its audio has finished (or failed / been stopped). */
+  speechPending = false
   private asr: AsrModule | null = null
   private asrSession = 0
   /** Bumped by every new read and every hide; a timer or reply from an older generation is ignored. */
@@ -142,7 +144,7 @@ export class GlowReader extends BaseScriptComponent {
     this.show(MSG_LISTENING)
     const hintGen = this.gen
     this.after(this.hideAfterSec, () => {
-      if (hintGen === this.gen) this.hide("auto, start hint")
+      if (hintGen === this.gen) this.autoHide("auto, start hint")
     })
     this.createEvent("OnStartEvent").bind(() => this.startListening())
     this.createEvent("KeyPressEvent").bind((e: KeyPressEvent) => {
@@ -168,8 +170,8 @@ export class GlowReader extends BaseScriptComponent {
   }
 
   /** "Hide": clear the panel now, cancel paging/auto-hide, and drop any reply still on its way. */
-  hide(why: string): void {
-    this.stopSpeech(why)
+  hide(why: string, stopAudio: boolean = true): void {
+    if (stopAudio) this.stopSpeech(why)
     this.gen++
     this.busy = false
     this.pages = []
@@ -179,11 +181,28 @@ export class GlowReader extends BaseScriptComponent {
     print("[Glow] panel hidden (" + why + ")")
   }
 
+  /**
+   * Timer-driven hide (start hint, 5 s after reading). It never cuts audio off: while speech is on its
+   * way or playing it waits, so the can't-read message is heard to the end before the panel clears.
+   * Only an explicit hide / stop / new read stops audio.
+   */
+  private autoHide(why: string): void {
+    const myGen = this.gen
+    if (this.speechPending || this.speaking) {
+      this.after(0.5, () => {
+        if (myGen === this.gen) this.autoHide(why)
+      })
+      return
+    }
+    this.hide(why, false)
+  }
+
   /** "Stop": silence the audio now and drop any speech still on its way. Does not touch the panel. */
   stopSpeech(why: string): void {
     this.speakGen++
     const was = this.speaking
     this.speaking = false
+    this.speechPending = false
     this.wordTimings = []
     if (this.audio) {
       try {
@@ -310,11 +329,13 @@ export class GlowReader extends BaseScriptComponent {
   private speak(plan: SpeakPlan, endsSession: boolean): void {
     const token = this.readToken()
     if (!token || !this.applyToken(token)) {
+      this.speechPending = false
       print("[Glow] speech skipped: no OpenAI token")
       if (endsSession) this.endSession()
       return
     }
     const myGen = ++this.speakGen
+    this.speechPending = true
     this.spokenLog.push(plan.speech)
     OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}).then(
       (track: AudioTrackAsset) => {
@@ -326,6 +347,7 @@ export class GlowReader extends BaseScriptComponent {
         this.audio.setOnFinish(() => {
           if (myGen !== this.speakGen) return
           this.speaking = false
+          this.speechPending = false
           this.wordTimings = []
           if (endsSession) this.endSession()
         })
@@ -334,6 +356,7 @@ export class GlowReader extends BaseScriptComponent {
       },
       (e: any) => {
         if (myGen !== this.speakGen) return
+        this.speechPending = false
         print("[Glow] text-to-speech failed: " + e)
         if (endsSession) this.endSession()
       }
@@ -366,7 +389,7 @@ export class GlowReader extends BaseScriptComponent {
   private readingEnded(): void {
     const myGen = this.gen
     this.after(this.hideAfterSec, () => {
-      if (myGen === this.gen) this.hide("auto, " + this.hideAfterSec + " s after reading ended")
+      if (myGen === this.gen) this.autoHide("auto, " + this.hideAfterSec + " s after reading ended")
     })
   }
 
