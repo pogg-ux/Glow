@@ -36,7 +36,7 @@ import {PanelState} from "./Core/PanelState"
 import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
 import {GlowGestures} from "./GlowGestures"
-import {GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
+import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
 import {planSpeech, timingsFor} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
 import {wordIndexAt} from "./Core/WordTimer"
@@ -180,12 +180,14 @@ export class GlowReader extends BaseScriptComponent {
     // Hand gestures (right pinch hold = READ, left pinch = TOGGLE_PANEL, grab = STOP) feed the same runCommand.
     this.gestures = new GlowGestures((c) => this.runCommand(c), () => getTime() * 1000)
     this.gestures.start()
-    this.backdrop = new GlowRecordingBackdrop(() => findCamera(), this.panelDistance + 3)
+    this.backdrop = new GlowRecordingBackdrop(() => findCamera(), this.panelDistance + BACKDROP_EXTRA_CM)
     this.createEvent("OnStartEvent").bind(() => this.startListening())
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
     // Keys stand in for gestures and voice in the Preview: 1 = pinch-and-hold (READ), P = left pinch
     // (TOGGLE_PANEL), S = grab (STOP). Every input calls the same runCommand().
     this.createEvent("KeyPressEvent").bind((e: KeyPressEvent) => {
+      // Diagnostic: shows in the Logger that a key reached the lens (key codes: 1,2,R,N,H,S,P,B).
+      print("[Glow] key " + keyName(e.key))
       if (e.key === Keys.One) {
         this.activeTestImage = 1
         this.runCommand(GlowCommand.READ)
@@ -197,8 +199,17 @@ export class GlowReader extends BaseScriptComponent {
       else if (e.key === Keys.H) this.runCommand(GlowCommand.HIDE_PANEL)
       else if (e.key === Keys.S) this.runCommand(GlowCommand.STOP)
       else if (e.key === Keys.P) this.runCommand(GlowCommand.TOGGLE_PANEL)
-      else if (e.key === Keys.B && this.backdrop) this.backdrop.toggle() // recording aid, not a Glow command
+      else if (e.key === Keys.B && this.backdrop) this.toggleBackdrop() // recording aid, not a Glow command
     })
+  }
+
+  /** Key B (Preview recording aid). A failure here is logged and can never break the other keys. */
+  private toggleBackdrop(): void {
+    try {
+      if (this.backdrop) this.backdrop.toggle()
+    } catch (e) {
+      print("[Glow] recording backdrop failed: " + e)
+    }
   }
 
   /** The one place every input (keys, voice, later gestures) ends up. */
@@ -670,6 +681,19 @@ export class GlowReader extends BaseScriptComponent {
       print("[Glow] speech recognition unavailable: " + e + "; keys 1/2/R still work in the Preview")
     }
   }
+}
+
+function keyName(key: number): string {
+  const names: {[k: number]: string} = {}
+  names[Keys.One] = "1"
+  names[Keys.Two] = "2"
+  names[Keys.R] = "R"
+  names[Keys.N] = "N"
+  names[Keys.H] = "H"
+  names[Keys.S] = "S"
+  names[Keys.P] = "P"
+  names[Keys.B] = "B"
+  return names[key] || "other(" + key + ")"
 }
 
 function encodeJpeg(tex: Texture): Promise<string> {
