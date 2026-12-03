@@ -151,3 +151,21 @@ describe("PanelState: auto-hide 5 s after the last action", () => {
     expect(panel.toggle()).toBe(false);
   });
 });
+
+describe("PanelState: show (voice \"show text\")", () => {
+  it("opens a closed panel on the current page and never closes an open one", () => {
+    const { panel } = setup();
+    panel.setPages(["one", "two"], false);
+    expect(panel.visible).toBe(false);
+    expect(panel.show()).toBe(true);
+    expect(panel.text).toBe("one");
+    expect(panel.show()).toBe(true); // still open: not a toggle
+    expect(panel.visible).toBe(true);
+  });
+
+  it("does nothing when there is nothing to show", () => {
+    const { panel } = setup();
+    expect(panel.show()).toBe(false);
+    expect(panel.visible).toBe(false);
+  });
+});

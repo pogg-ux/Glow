@@ -64,6 +64,15 @@ export class PanelState {
     this._visible = false;
   }
 
+  /** Open (never closes). Nothing to show does nothing. Returns whether it is now open. */
+  show(): boolean {
+    if (!this._visible && this._pages.length > 0) {
+      this._visible = true;
+      this.touch();
+    }
+    return this._visible;
+  }
+
   /**
    * "Next": one page forward. When the panel is closed it opens on the current page instead.
    * Returns true if what is on screen changed.

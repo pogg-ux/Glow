@@ -40,6 +40,7 @@ import {MAX_LINES, paginate} from "./Core/PanelPager"
 import {PanelState} from "./Core/PanelState"
 import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
+import {matchVoiceCommand} from "./Core/VoiceCommands"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
 import {planRejectedSimplifySpeech, planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
@@ -50,12 +51,6 @@ const VISION_MODEL = "gpt-4.1"
 const TTS_MODEL = "gpt-4o-mini-tts"
 const TIMEOUT_SEC = 25
 const TTS_TIMEOUT_SEC = 10
-const READ_THIS = /\bread (this|that|it)\b/i
-const HIDE = /\bhide\b/i
-const NEXT = /\bnext\b/i
-const STOP = /\bstop\b/i
-const SIMPLER = /\bsimpl(er|ify|ified)\b/i
-const ORIGINAL_WORD = /\boriginal\b/i
 
 export const MSG_LISTENING = "Say \"Read this.\""
 export const MSG_READING = "Reading..."
@@ -256,6 +251,9 @@ export class GlowReader extends BaseScriptComponent {
       case GlowCommand.NEXT_PAGE:
         this.nextPage()
         break
+      case GlowCommand.SHOW_PANEL:
+        this.showPanel()
+        break
       case GlowCommand.HIDE_PANEL:
         this.hide("command")
         break
@@ -271,14 +269,13 @@ export class GlowReader extends BaseScriptComponent {
     }
   }
 
-  /** Voice entry point (also used by tests): "read this", "next", "hide", "stop". */
+  /**
+   * Voice entry point (also used by tests). The matching is core/VoiceCommands.ts: only a whole utterance that is
+   * a command counts ("read this", "say it simpler", "original", "stop", "show text", "hide", "next").
+   */
   onVoice(text: string): void {
-    if (HIDE.test(text)) this.runCommand(GlowCommand.HIDE_PANEL)
-    else if (STOP.test(text)) this.runCommand(GlowCommand.STOP)
-    else if (READ_THIS.test(text)) this.runCommand(GlowCommand.READ)
-    else if (SIMPLER.test(text)) this.runCommand(GlowCommand.SIMPLIFY)
-    else if (ORIGINAL_WORD.test(text)) this.runCommand(GlowCommand.ORIGINAL)
-    else if (NEXT.test(text)) this.runCommand(GlowCommand.NEXT_PAGE)
+    const command = matchVoiceCommand(text)
+    if (command !== null) this.runCommand(command)
   }
 
   /** "Hide": clear the panel now, forget the pages, stop the audio, and drop any reply still on its way. */
@@ -293,6 +290,19 @@ export class GlowReader extends BaseScriptComponent {
     if (this.session.canSend("HIDE")) this.session.send("HIDE")
     this.render()
     print("[Glow] panel hidden (" + why + ")")
+  }
+
+  /** Voice "show text": open the panel on the text being read (or the last text read). Never closes it. */
+  showPanel(): void {
+    if (this.panelState.pages.length === 0) {
+      print("[Glow] panel: nothing has been read yet")
+      return
+    }
+    if (!this.panelState.visible) {
+      this.panelState.show()
+      this.render()
+      print("[Glow] panel shown (command)")
+    }
   }
 
   /** Key P: open the panel on the text being read (or the last text read), or close it. Audio is not touched. */

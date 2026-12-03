@@ -12,6 +12,8 @@ export const GlowCommand = {
   TOGGLE_PANEL: "TOGGLE_PANEL",
   /** Go to the next page of text in the panel. */
   NEXT_PAGE: "NEXT_PAGE",
+  /** Open the panel on the current text (does nothing if it is already open or nothing was read). */
+  SHOW_PANEL: "SHOW_PANEL",
   /** Hide the panel now. */
   HIDE_PANEL: "HIDE_PANEL",
   /** Stop speaking right now. */

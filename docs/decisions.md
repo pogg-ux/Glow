@@ -92,3 +92,9 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Model call:** same `gpt-4.1` and Remote Service Gateway token as the read, with the existing `simplifyPrompt`, 25 s timeout.
 - **Code:** `src/core/Simplify.ts` (decision, tested), `src/core/ReadAloud.ts` (spoken prefix, timing), `GlowReader.ts` (`simplify()`, `original()`, `showText()`). Tests: `tests/Simplify.test.ts`.
 - **Not verified:** no real model reply has been through it yet. NumberGuard is strict on purpose, so a real rewrite may be rejected more often than expected; that falls back to the original, which is the safe direction. No LEAF scenarios were added for C3/C4 (they would need to be added to the Lens Studio scene).
+
+## Voice commands (decided 2026-12-03)
+
+- **Matching is pure and strict:** `src/core/VoiceCommands.ts` (`matchVoiceCommand`). Glow listens all the time, so only a whole utterance that is a command counts; room talk ("don't read this") never triggers anything. Tests: `tests/VoiceCommands.test.ts`.
+- **Commands by voice:** "read this", "say it simpler", "original", "stop", "show text" (new `SHOW_PANEL`: opens, never closes), "hide", "next". All go through `runCommand()` like the keys and gestures. Keys are unchanged.
+- **Not verified:** the `AsrModule` microphone path has not been confirmed in the Preview. See `docs/limitations.md`.
