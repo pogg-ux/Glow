@@ -33,7 +33,7 @@ import type {GateDecision} from "./Core/ConfidenceGate"
 import {SessionState} from "./Core/SessionState"
 import {MAX_LINES, paginate} from "./Core/PanelPager"
 import {PanelState} from "./Core/PanelState"
-import {canMark, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
+import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
 import {planSpeech, timingsFor} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
@@ -111,6 +111,10 @@ export class GlowReader extends BaseScriptComponent {
   panelRight: number = 6
 
   @input
+  @hint("Read text only: how far left of the status position (\"Reading...\", messages) the main text sits, cm. Status messages do not move.")
+  mainTextShiftLeft: number = 3
+
+  @input
   @hint("Panel width in cm. The panel starts panelRight cm right of center and extends this far to the right.")
   panelWidth: number = 20
 
@@ -137,7 +141,12 @@ export class GlowReader extends BaseScriptComponent {
   /** Every string sent to TTS, in order (memory only; never logged). */
   readonly spokenLog: string[] = []
 
+  /** Main text (what is being read). Its position is its own: it does not follow the status text. */
   private panelText: Text | null = null
+  /** Status text ("Reading...", "I can't read that clearly...", errors, start hint). Position unchanged. */
+  private statusText: Text | null = null
+  /** What the panel is showing: a status message, or the read text. */
+  private panelKind: "status" | "text" = "status"
   private wordBar: Text | null = null
   /** Last logical panel text pushed to panelLog (highlight changes are not logged). */
   private lastShown = ""
@@ -355,6 +364,7 @@ export class GlowReader extends BaseScriptComponent {
     const isRead = decision !== null && decision.action === "read"
     // Audio first: read text is spoken and kept off the panel until asked for (P), unless showPanelOnRead.
     // Messages (can't read, errors) always show: they are the only feedback for them.
+    this.panelKind = isRead ? "text" : "status"
     this.panelState.setPages(pages, !isRead || this.showPanelOnRead)
     this.render()
     if (plan) this.speak(plan, isRead && !this.showPanelOnRead)
@@ -529,49 +539,45 @@ export class GlowReader extends BaseScriptComponent {
       print("[Glow] no camera in the scene; panel not built")
       return
     }
-    const so = global.scene.createSceneObject("GlowPanel")
-    so.setParent(cam.getSceneObject())
     // Below eye line and slightly right of center, so the middle of the view (the page the user is
     // holding) stays clear. The anchor is the panel's top edge; text hangs down from it.
-    so.getTransform().setLocalPosition(new vec3(this.panelRight, -this.panelDown, -this.panelDistance))
+    // Two separate text objects: status messages stay where they always were (panelRight); the main
+    // read text sits mainTextShiftLeft cm further left. Neither position depends on the other.
+    const statusX = this.panelRight
+    const mainX = this.panelRight - this.mainTextShiftLeft
+    this.statusText = this.makeText(cam, "GlowStatus", statusX, -this.panelDown, 36, -15, [1, 1, 1])
+    this.panelText = this.makeText(cam, "GlowPanel", mainX, -this.panelDown, 36, -15, [1, 1, 1])
+    // Word bar: the word being spoken, large, in the soft glow color, just under the main text.
+    this.wordBar = this.makeText(cam, "GlowWordBar", mainX, -this.panelDown - 16, 60, -5, hexToRgb01(HIGHLIGHT_HEX))
+  }
+
+  /**
+   * One text-only box (additive display: bright text, no background, shadow or outline; black is
+   * transparent on Specs, so a dark panel would only dim the real page). The box starts at the anchor and
+   * extends panelWidth cm to the right, so ALL of the text is right of the anchor. PanelPager already wraps
+   * to maxCharsPerLine and caps pages at 6 lines; Shrink is only a safety net so nothing spills past the box.
+   */
+  private makeText(cam: Camera, name: string, x: number, y: number, size: number, bottom: number, rgb: number[]): Text {
+    const so = global.scene.createSceneObject(name)
+    so.setParent(cam.getSceneObject())
+    so.getTransform().setLocalPosition(new vec3(x, y, -this.panelDistance))
     const text = so.createComponent("Component.Text") as Text
-    text.size = 36
-    // panelWidth cm wide (default 20) x 15 cm tall at 60 cm, starting at the anchor so ALL of the text is
-    // right of center (a box centered on the anchor put its left half left of center). PanelPager already wraps to maxCharsPerLine and caps pages at
-    // 6 lines; Shrink on both axes is only a safety net so nothing ever spills past the box.
-    text.worldSpaceRect = Rect.create(0, this.panelWidth, -15, 0)
+    text.size = size
+    text.worldSpaceRect = Rect.create(0, this.panelWidth, bottom, 0)
     text.horizontalOverflow = HorizontalOverflow.Shrink
     text.verticalOverflow = VerticalOverflow.Shrink
     text.horizontalAlignment = HorizontalAlignment.Left
     text.verticalAlignment = VerticalAlignment.Top
-    // Text only. Additive display: bright text, and no background, shadow or outline (black = transparent
-    // on Specs, so a dark panel would only dim the real page behind it).
-    text.textFill.color = new vec4(1, 1, 1, 1)
+    text.textFill.color = new vec4(rgb[0], rgb[1], rgb[2], 1)
     text.backgroundSettings.enabled = false
     text.dropshadowSettings.enabled = false
     text.outlineSettings.enabled = false
-    this.panelText = text
-
-    // Word bar: the word being spoken, large, just under the page. Works even where bold is not visible.
-    const bar = global.scene.createSceneObject("GlowWordBar")
-    bar.setParent(cam.getSceneObject())
-    bar.getTransform().setLocalPosition(new vec3(this.panelRight, -this.panelDown - 16, -this.panelDistance))
-    const barText = bar.createComponent("Component.Text") as Text
-    barText.size = 60
-    barText.worldSpaceRect = Rect.create(0, this.panelWidth, -5, 0)
-    barText.horizontalOverflow = HorizontalOverflow.Shrink
-    barText.verticalOverflow = VerticalOverflow.Shrink
-    barText.horizontalAlignment = HorizontalAlignment.Left
-    barText.verticalAlignment = VerticalAlignment.Top
-    barText.textFill.color = new vec4(1, 1, 0.4, 1)
-    barText.backgroundSettings.enabled = false
-    barText.dropshadowSettings.enabled = false
-    barText.outlineSettings.enabled = false
-    this.wordBar = barText
+    return text
   }
 
   /** A status or error message: shown on the panel as a one-page text, hides 5 s after the last action. */
   private showMessage(message: string): void {
+    this.panelKind = "status"
     this.panelState.setPages([message], true)
     this.render()
   }
@@ -599,9 +605,12 @@ export class GlowReader extends BaseScriptComponent {
     const canHighlight =
       word >= 0 && this.wordTimings.length > 0 && canMark(pages) && pagesMatchTimings(pages, this.wordTimings.length)
     const shown = canHighlight ? pageWithHighlight(pages, this.panelState.index, word) : page
+    // Status messages draw in the status box; read text draws in the main box. The other box is empty.
+    const isText = this.panelKind === "text"
+    if (this.statusText) this.statusText.text = isText ? "" : page
     if (this.panelText) {
-      this.panelText.enableRichText = canHighlight
-      this.panelText.text = shown
+      this.panelText.enableRichText = isText && canHighlight
+      this.panelText.text = isText ? shown : ""
     }
     const timed = word >= 0 ? this.wordTimings[word] : undefined
     if (this.wordBar) this.wordBar.text = timed ? timed.word : ""

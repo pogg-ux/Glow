@@ -57,3 +57,13 @@ export function pageWithHighlight(pages: readonly string[], pageIndex: number, g
   if (local < 0 || local >= count) return page;
   return markWord(page, local);
 }
+
+/** The soft warm "glow" color of the spoken word (word bar). */
+export const HIGHLIGHT_HEX = "#FFD27A";
+
+/** "#RRGGBB" to 0..1 red, green, blue (what Lens Studio colors use). */
+export function hexToRgb01(hex: string): [number, number, number] {
+  const m = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(hex);
+  if (!m) throw new RangeError(`not a #RRGGBB color: ${hex}`);
+  return [parseInt(m[1]!, 16) / 255, parseInt(m[2]!, 16) / 255, parseInt(m[3]!, 16) / 255];
+}

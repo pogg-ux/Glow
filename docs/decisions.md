@@ -57,3 +57,8 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Word highlight:** while audio plays and the panel is open, the spoken word is bold on the page (rich text) and shown large in a "word bar" under the panel. Timing is estimated from the audio length (see text-to-speech above). Not highlighted on the page when the printed text contains `<` or `>`, or when a very long word is split across lines; the word bar still shows it.
 - **TTS timeout:** the text-to-speech request gives up after 10 s (logged); the panel never waits on it.
 - Code: `src/core/PanelState.ts`, `src/core/PanelHighlight.ts`, `GlowReader.ts`. Tests: `tests/PanelState.test.ts`, `tests/PanelHighlight.test.ts`.
+
+**Panel placement and highlight color (decided 2026-12-02, Preview check 2):**
+- **Two text boxes.** Status messages ("Reading...", can't-read, errors, start hint) stay at `panelRight` (6 cm). The main read text sits `mainTextShiftLeft` cm further left (default 3). Each box has its own position, so moving one never moves the other.
+- **Not verified:** "about 3 grid squares" was converted to 3 cm. The Preview ground-grid cell size is not in any file or doc I could read. If the squares are bigger, raise `mainTextShiftLeft` in the inspector.
+- **Highlight color:** the Lens Studio docs only confirm `<b>` and `<i>` in rich text; there is no documented color tag. So the page keeps **bold** for the spoken word. The word bar uses the soft warm glow color `#FFD27A` (`HIGHLIGHT_HEX` in `src/core/PanelHighlight.ts`).

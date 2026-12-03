@@ -3,7 +3,7 @@ import { paginate } from "../src/core/PanelPager";
 import { buildSpeech } from "../src/core/SpeechText";
 import { computeWordTimings, wordIndexAt } from "../src/core/WordTimer";
 import {
-  canMark, firstWordOfPage, markWord, pageWithHighlight, pagesMatchTimings,
+  HIGHLIGHT_HEX, canMark, firstWordOfPage, hexToRgb01, markWord, pageWithHighlight, pagesMatchTimings,
 } from "../src/core/PanelHighlight";
 
 describe("markWord", () => {
@@ -80,5 +80,19 @@ describe("highlight follows the audio time", () => {
   it("is not sure about a split long word, so it will not highlight on the page", () => {
     const long = paginate("supercalifragilisticexpialidocious ok", 10, 6);
     expect(pagesMatchTimings(long, 2)).toBe(false);
+  });
+});
+
+describe("highlight color", () => {
+  it("is the soft warm #FFD27A", () => {
+    expect(HIGHLIGHT_HEX).toBe("#FFD27A");
+    const [r, g, b] = hexToRgb01(HIGHLIGHT_HEX);
+    expect(r).toBe(1);
+    expect(g).toBeCloseTo(0.8235, 3);
+    expect(b).toBeCloseTo(0.4784, 3);
+  });
+  it("rejects anything that is not #RRGGBB", () => {
+    expect(() => hexToRgb01("FFD27A")).toThrow(RangeError);
+    expect(() => hexToRgb01("#FFD")).toThrow(RangeError);
   });
 });
