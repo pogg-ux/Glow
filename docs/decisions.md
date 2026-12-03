@@ -48,3 +48,12 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 **Where in the code:** `src/core/GlowCommands.ts` and `src/core/GestureRouter.ts`, tested in `tests/GestureRouter.test.ts`. The router takes a clock function, so tests use no real timers.
 
 **Text-to-speech (decided 2026-12-02):** OpenAI TTS (`gpt-4o-mini-tts`) through Remote Service Gateway, same token as the vision call. Snap's `TextToSpeechModule` was passed over: its `synthesize()` and word-info API are marked deprecated, and nothing confirms it works on Spectacles. Word timing is **estimated** (`WordTimer`) from the real audio length. A gate reject speaks only the fixed can't-read message; errors (offline, no token, TTS failure) are silent. "Stop" (voice, or key S) silences audio at once and drops speech still on its way. The read text stays off the panel unless `showPanelOnRead` is on. Code: `src/core/ReadAloud.ts`, `lens-new/Glow/Assets/Glow/GlowReader.ts`.
+
+**Panel behavior (decided 2026-12-02, from Preview check):**
+- **Right of center.** The text box now starts at `panelRight` (6 cm) and extends `panelWidth` (20 cm) to the right. Before, the box was centered on that point, so half of it sat left of center.
+- **No auto-advance.** A page stays until the user presses N ("next"). N on the last page stays put; N on a closed panel opens it.
+- **Auto-hide 5 s after the last action** (open, P, N). The 5 s never runs while Glow is reading, fetching the audio or speaking, so the panel stays open for the whole read-aloud and closes 5 s after the audio ends. Auto-hide never stops audio.
+- **P** opens or closes the panel on the current text. Read text stays hidden by default (audio first).
+- **Word highlight:** while audio plays and the panel is open, the spoken word is bold on the page (rich text) and shown large in a "word bar" under the panel. Timing is estimated from the audio length (see text-to-speech above). Not highlighted on the page when the printed text contains `<` or `>`, or when a very long word is split across lines; the word bar still shows it.
+- **TTS timeout:** the text-to-speech request gives up after 10 s (logged); the panel never waits on it.
+- Code: `src/core/PanelState.ts`, `src/core/PanelHighlight.ts`, `GlowReader.ts`. Tests: `tests/PanelState.test.ts`, `tests/PanelHighlight.test.ts`.

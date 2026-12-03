@@ -8,7 +8,7 @@
 // Gateway, same token as the vision call). A reject speaks only the fixed can't-read message. "stop" / hide
 // silence the audio at once. The read text stays OFF the panel unless showPanelOnRead is on (a later step adds
 // the panel toggle). Status and error messages still use the panel.
-// Not yet: word highlight, panel toggle, simplify, word help (later steps).
+// Not yet: simplify, word help (later steps).
 //
 // Test image switch: when `useTestImage` is on, "read this" sends a prop texture (imported from
 // docs/props/) instead of the live camera frame: `testImage` when activeTestImage is 1, `testImage2` when 2.
@@ -17,9 +17,10 @@
 // N = "next" (next page), H = "hide".
 //
 // Panel (docs/decisions.md, "Keeps the center of view open"): text only, no background; below eye line
-// and slightly right of center; max 6 lines per page (PanelPager wraps it); pages advance as reading
-// goes; auto-hides 5 s after reading ends; "hide" clears it at once. Until TTS exists, "reading ends"
-// = the estimated time to say the last page (PanelPager.estimateSpeechSeconds, 150 wpm).
+// and starting right of center; max 6 lines per page (PanelPager wraps it). Pages never advance on their own:
+// N goes to the next page. P opens/closes the panel. PanelState hides it 5 s after the last action (and
+// never while Glow is reading or speaking). While audio plays and the panel is open, the spoken word is
+// bold on the page (PanelHighlight) and also shown large in a "word bar" under the panel.
 // Privacy (safety rule 5): the frame lives only in memory for the one request; nothing is saved.
 // The OpenAI token comes only from Assets/Local/RsgSecret.json ({"openai": "..."}), which is gitignored.
 
@@ -30,14 +31,19 @@ import {parseReadResult} from "./Core/ReadResult"
 import {gate, CANT_READ_MESSAGE} from "./Core/ConfidenceGate"
 import type {GateDecision} from "./Core/ConfidenceGate"
 import {SessionState} from "./Core/SessionState"
-import {MAX_LINES, estimateSpeechSeconds, paginate} from "./Core/PanelPager"
+import {MAX_LINES, paginate} from "./Core/PanelPager"
+import {PanelState} from "./Core/PanelState"
+import {canMark, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
+import {GlowCommand} from "./Core/GlowCommands"
 import {planSpeech, timingsFor} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
+import {wordIndexAt} from "./Core/WordTimer"
 import type {WordTiming} from "./Core/WordTimer"
 
 const VISION_MODEL = "gpt-4.1"
 const TTS_MODEL = "gpt-4o-mini-tts"
 const TIMEOUT_SEC = 25
+const TTS_TIMEOUT_SEC = 10
 const READ_THIS = /\bread (this|that|it)\b/i
 const HIDE = /\bhide\b/i
 const NEXT = /\bnext\b/i
@@ -105,17 +111,26 @@ export class GlowReader extends BaseScriptComponent {
   panelRight: number = 6
 
   @input
+  @hint("Panel width in cm. The panel starts panelRight cm right of center and extends this far to the right.")
+  panelWidth: number = 20
+
+  @input
   @hint("Characters per panel line (the 6-line cap is counted on these lines).")
   maxCharsPerLine: number = 32
 
   @input
-  @hint("Seconds the panel stays after reading ends, then it hides.")
+  @hint("Seconds after the last action (open, next, end of speech) before the panel hides itself.")
   hideAfterSec: number = 5
 
   readonly session = new SessionState()
-  /** Pages of the current text (max 6 lines each) and the one on screen. */
-  pages: string[] = []
-  pageIndex = 0
+  /** Pages of the current text (max 6 lines each) and the one on screen: see PanelState. */
+  private panelState = new PanelState(() => getTime() * 1000)
+  get pages(): readonly string[] {
+    return this.panelState.pages
+  }
+  get pageIndex(): number {
+    return this.panelState.index
+  }
   lastReport: ReadReport | null = null
   /** Every panel message in order (tests check that nothing was shown before the gate decided). */
   readonly panelLog: string[] = []
@@ -123,6 +138,11 @@ export class GlowReader extends BaseScriptComponent {
   readonly spokenLog: string[] = []
 
   private panelText: Text | null = null
+  private wordBar: Text | null = null
+  /** Last logical panel text pushed to panelLog (highlight changes are not logged). */
+  private lastShown = ""
+  /** Last highlighted word index, so the panel is redrawn only when the word changes. */
+  private lastWord = -2
   private busy = false
   private audio: AudioComponent | null = null
   /** Bumped by every new read, hide and stop; a TTS reply or audio-finish from an older one is ignored. */
@@ -131,8 +151,6 @@ export class GlowReader extends BaseScriptComponent {
   wordTimings: WordTiming[] = []
   /** True while audio is playing. */
   speaking = false
-  /** True while the panel was opened with P: it stays until P or H. */
-  panelPinned = false
   /** True from the moment a TTS request goes out until its audio has finished (or failed / been stopped). */
   speechPending = false
   private asr: AsrModule | null = null
@@ -142,84 +160,76 @@ export class GlowReader extends BaseScriptComponent {
 
   onAwake(): void {
     ;(global as any).glowReader = this
+    this.panelState = new PanelState(() => getTime() * 1000, this.hideAfterSec * 1000)
     this.buildPanel()
-    this.show(MSG_LISTENING)
-    const hintGen = this.gen
-    this.after(this.hideAfterSec, () => {
-      if (hintGen === this.gen) this.autoHide("auto, start hint")
-    })
+    this.showMessage(MSG_LISTENING)
     this.createEvent("OnStartEvent").bind(() => this.startListening())
+    this.createEvent("UpdateEvent").bind(() => this.onUpdate())
+    // Keys stand in for gestures and voice in the Preview. Every input calls the same runCommand().
     this.createEvent("KeyPressEvent").bind((e: KeyPressEvent) => {
       if (e.key === Keys.One) {
         this.activeTestImage = 1
-        this.onVoice("read this")
+        this.runCommand(GlowCommand.READ)
       } else if (e.key === Keys.Two) {
         this.activeTestImage = 2
-        this.onVoice("read this")
-      } else if (e.key === Keys.R) this.onVoice("read this")
-      else if (e.key === Keys.N) this.onVoice("next")
-      else if (e.key === Keys.H) this.onVoice("hide")
-      else if (e.key === Keys.S) this.onVoice("stop")
-      else if (e.key === Keys.P) this.togglePanel()
+        this.runCommand(GlowCommand.READ)
+      } else if (e.key === Keys.R) this.runCommand(GlowCommand.READ)
+      else if (e.key === Keys.N) this.runCommand(GlowCommand.NEXT_PAGE)
+      else if (e.key === Keys.H) this.runCommand(GlowCommand.HIDE_PANEL)
+      else if (e.key === Keys.S) this.runCommand(GlowCommand.STOP)
+      else if (e.key === Keys.P) this.runCommand(GlowCommand.TOGGLE_PANEL)
     })
   }
 
-  /** Voice entry point (also used by tests): "read this", "next", "hide". */
-  onVoice(text: string): void {
-    if (HIDE.test(text)) this.hide("voice")
-    else if (STOP.test(text)) this.stopSpeech("voice")
-    else if (READ_THIS.test(text)) this.readThis()
-    else if (NEXT.test(text)) this.nextPage()
+  /** The one place every input (keys, voice, later gestures) ends up. */
+  runCommand(command: GlowCommand): void {
+    switch (command) {
+      case GlowCommand.READ:
+        this.readThis()
+        break
+      case GlowCommand.TOGGLE_PANEL:
+        this.togglePanel()
+        break
+      case GlowCommand.NEXT_PAGE:
+        this.nextPage()
+        break
+      case GlowCommand.HIDE_PANEL:
+        this.hide("command")
+        break
+      case GlowCommand.STOP:
+        this.stopSpeech("command")
+        break
+    }
   }
 
-  /** "Hide": clear the panel now, cancel paging/auto-hide, and drop any reply still on its way. */
+  /** Voice entry point (also used by tests): "read this", "next", "hide", "stop". */
+  onVoice(text: string): void {
+    if (HIDE.test(text)) this.runCommand(GlowCommand.HIDE_PANEL)
+    else if (STOP.test(text)) this.runCommand(GlowCommand.STOP)
+    else if (READ_THIS.test(text)) this.runCommand(GlowCommand.READ)
+    else if (NEXT.test(text)) this.runCommand(GlowCommand.NEXT_PAGE)
+  }
+
+  /** "Hide": clear the panel now, forget the pages, stop the audio, and drop any reply still on its way. */
   hide(why: string, stopAudio: boolean = true): void {
     if (stopAudio) this.stopSpeech(why)
-    this.panelPinned = false
     this.gen++
     this.busy = false
-    this.pages = []
-    this.pageIndex = 0
+    this.panelState.clear()
     if (this.session.canSend("HIDE")) this.session.send("HIDE")
-    this.show("")
+    this.render()
     print("[Glow] panel hidden (" + why + ")")
   }
 
-  /**
-   * Timer-driven hide (start hint, 5 s after reading). It never cuts audio off: while speech is on its
-   * way or playing it waits, so the can't-read message is heard to the end before the panel clears.
-   * Only an explicit hide / stop / new read stops audio.
-   */
-  private autoHide(why: string): void {
-    if (this.panelPinned) return // opened with P: stays until P / H
-    const myGen = this.gen
-    if (this.speechPending || this.speaking) {
-      this.after(0.5, () => {
-        if (myGen === this.gen) this.autoHide(why)
-      })
-      return
-    }
-    this.hide(why, false)
-  }
-
-  /**
-   * Key P: show the text being read (the current page), or hide it again. Audio is not touched. While
-   * shown this way the panel stays until P / H: no auto-advance, no auto-hide. "next" pages through it.
-   */
+  /** Key P: open the panel on the text being read (or the last text read), or close it. Audio is not touched. */
   togglePanel(): void {
-    if (this.panelPinned) {
-      this.panelPinned = false
-      this.show("")
-      print("[Glow] panel hidden (P)")
-      return
-    }
-    if (this.pages.length === 0) {
+    if (this.panelState.pages.length === 0) {
       print("[Glow] panel: nothing has been read yet")
       return
     }
-    this.panelPinned = true
-    this.show(this.pages[this.pageIndex])
-    print("[Glow] panel shown (P)")
+    const open = this.panelState.toggle()
+    this.render()
+    print("[Glow] panel " + (open ? "shown" : "hidden") + " (toggle)")
   }
 
   /** "Stop": silence the audio now and drop any speech still on its way. Does not touch the panel. */
@@ -237,11 +247,12 @@ export class GlowReader extends BaseScriptComponent {
       }
     }
     if (was) print("[Glow] speech stopped (" + why + ")")
+    this.render() // clears the word highlight
   }
 
-  /** "Next": jump to the next page now. */
+  /** "Next": one page forward (opens the panel first if it is closed). Never wraps, never auto-advances. */
   nextPage(): void {
-    if (this.pageIndex + 1 < this.pages.length) this.showPage(this.pageIndex + 1)
+    if (this.panelState.next()) this.render()
   }
 
   /** "Read this": one frame (test image when the switch is on, else the live camera) and read it. */
@@ -268,14 +279,13 @@ export class GlowReader extends BaseScriptComponent {
     if (!this.session.canSend("CAPTURE")) this.session.send("HIDE")
     this.session.send("CAPTURE")
     this.busy = true
-    this.panelPinned = false
     this.stopSpeech("new read")
     const myGen = ++this.gen
-    this.pages = []
+    this.panelState.clear()
     const t0 = getTime()
     const report: ReadReport = {source, decision: null, panelText: "", rawReply: "", error: "", ms: 0}
     this.lastReport = report
-    this.show(MSG_READING)
+    this.showMessage(MSG_READING)
 
     try {
       if (!frame) throw "no frame (" + source + " not set)"
@@ -339,17 +349,15 @@ export class GlowReader extends BaseScriptComponent {
       "[Glow] read " + report.source + ": " + (decision ? decision.action : "error") +
         (error ? " (" + error + ")" : "") + " in " + report.ms + " ms, state " + this.session.state
     )
-    this.pages = paginate(panel, this.maxCharsPerLine, MAX_LINES)
-    if (this.pages.length === 0) this.pages = [""]
-    this.pageIndex = 0
+    let pages = paginate(panel, this.maxCharsPerLine, MAX_LINES)
+    if (pages.length === 0) pages = [""]
     const plan = planSpeech(decision)
-    if (decision && decision.action === "read" && !this.showPanelOnRead) {
-      // Audio first: the read text is spoken, not shown. The pages are kept for the panel toggle.
-      this.show("")
-    } else {
-      this.showPage(0)
-    }
-    if (plan) this.speak(plan, decision !== null && decision.action === "read" && !this.showPanelOnRead)
+    const isRead = decision !== null && decision.action === "read"
+    // Audio first: read text is spoken and kept off the panel until asked for (P), unless showPanelOnRead.
+    // Messages (can't read, errors) always show: they are the only feedback for them.
+    this.panelState.setPages(pages, !isRead || this.showPanelOnRead)
+    this.render()
+    if (plan) this.speak(plan, isRead && !this.showPanelOnRead)
   }
 
   /** Turn a speech plan into audio through OpenAI TTS (Remote Service Gateway). Silent on any failure. */
@@ -366,7 +374,11 @@ export class GlowReader extends BaseScriptComponent {
     this.spokenLog.push(plan.speech)
     // Editor + prop image only (same privacy rule as the raw-reply log): show exactly what is sent to TTS.
     if (this.useTestImage && global.deviceInfoSystem.isEditor()) print("[Glow] speech text: " + plan.speech)
-    OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}).then(
+    this.withTimeout(
+      OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}),
+      "text-to-speech",
+      TTS_TIMEOUT_SEC
+    ).then(
       (track: AudioTrackAsset) => {
         if (myGen !== this.speakGen) return // stopped, hidden or replaced while it was on its way
         if (!this.audio) this.audio = this.getSceneObject().createComponent("Component.AudioComponent") as AudioComponent
@@ -378,6 +390,7 @@ export class GlowReader extends BaseScriptComponent {
           this.speaking = false
           this.speechPending = false
           this.wordTimings = []
+          this.render() // clears the word highlight
           if (endsSession) this.endSession()
         })
         this.audio.play(1)
@@ -397,44 +410,10 @@ export class GlowReader extends BaseScriptComponent {
     if (this.session.canSend("HIDE")) this.session.send("HIDE")
   }
 
-  /** Show one page, then move on when it has been said; after the last page, auto-hide. */
-  private showPage(i: number): void {
-    this.pageIndex = i
-    const page = this.pages[i]
-    this.show(page)
-    if (this.panelPinned) return // opened with P: the user pages with "next"; no timers
-    // Until TTS reports real durations, a page "is read" after its estimated speaking time.
-    // Messages (can't read, errors) are not read aloud as text pages, so reading ends at once.
-    const isText = this.session.state === "reading"
-    const readSec = isText ? estimateSpeechSeconds(page) : 0
-    const myGen = this.gen
-    this.after(readSec, () => {
-      if (myGen !== this.gen || this.pageIndex !== i) return // hidden, new read, or "next" already moved on
-      if (i + 1 < this.pages.length) this.showPage(i + 1)
-      else this.readingEnded()
-    })
-  }
-
-  /** Reading of the last page ended: keep it up hideAfterSec, then hide. */
-  private readingEnded(): void {
-    const myGen = this.gen
-    this.after(this.hideAfterSec, () => {
-      if (myGen === this.gen) this.autoHide("auto, " + this.hideAfterSec + " s after reading ended")
-    })
-  }
-
-  /** Run fn after sec seconds (0 = next frame). */
-  private after(sec: number, fn: () => void): void {
-    const t = this.createEvent("DelayedCallbackEvent") as DelayedCallbackEvent
-    t.bind(fn)
-    t.reset(Math.max(0, sec))
-  }
-
   private fail(error: string, panel: string): void {
     print("[Glow] " + error)
     this.lastReport = {source: "camera", decision: null, panelText: panel, rawReply: "", error, ms: 0}
-    this.show(panel)
-    this.readingEnded()
+    this.showMessage(panel)
   }
 
   private readToken(): string {
@@ -517,16 +496,16 @@ export class GlowReader extends BaseScriptComponent {
     })
   }
 
-  private withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
+  private withTimeout<T>(p: Promise<T>, what: string, sec: number = TIMEOUT_SEC): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       let done = false
       const t = this.createEvent("DelayedCallbackEvent") as DelayedCallbackEvent
       t.bind(() => {
         if (done) return
         done = true
-        reject(what + " timed out after " + TIMEOUT_SEC + " s")
+        reject(what + " timed out after " + sec + " s")
       })
-      t.reset(TIMEOUT_SEC)
+      t.reset(sec)
       p.then(
         (v) => {
           if (done) return
@@ -557,9 +536,10 @@ export class GlowReader extends BaseScriptComponent {
     so.getTransform().setLocalPosition(new vec3(this.panelRight, -this.panelDown, -this.panelDistance))
     const text = so.createComponent("Component.Text") as Text
     text.size = 36
-    // 26 cm wide x 15 cm tall at 60 cm. PanelPager already wraps to maxCharsPerLine and caps pages at
+    // panelWidth cm wide (default 20) x 15 cm tall at 60 cm, starting at the anchor so ALL of the text is
+    // right of center (a box centered on the anchor put its left half left of center). PanelPager already wraps to maxCharsPerLine and caps pages at
     // 6 lines; Shrink on both axes is only a safety net so nothing ever spills past the box.
-    text.worldSpaceRect = Rect.create(-13, 13, -15, 0)
+    text.worldSpaceRect = Rect.create(0, this.panelWidth, -15, 0)
     text.horizontalOverflow = HorizontalOverflow.Shrink
     text.verticalOverflow = VerticalOverflow.Shrink
     text.horizontalAlignment = HorizontalAlignment.Left
@@ -571,16 +551,77 @@ export class GlowReader extends BaseScriptComponent {
     text.dropshadowSettings.enabled = false
     text.outlineSettings.enabled = false
     this.panelText = text
+
+    // Word bar: the word being spoken, large, just under the page. Works even where bold is not visible.
+    const bar = global.scene.createSceneObject("GlowWordBar")
+    bar.setParent(cam.getSceneObject())
+    bar.getTransform().setLocalPosition(new vec3(this.panelRight, -this.panelDown - 16, -this.panelDistance))
+    const barText = bar.createComponent("Component.Text") as Text
+    barText.size = 60
+    barText.worldSpaceRect = Rect.create(0, this.panelWidth, -5, 0)
+    barText.horizontalOverflow = HorizontalOverflow.Shrink
+    barText.verticalOverflow = VerticalOverflow.Shrink
+    barText.horizontalAlignment = HorizontalAlignment.Left
+    barText.verticalAlignment = VerticalAlignment.Top
+    barText.textFill.color = new vec4(1, 1, 0.4, 1)
+    barText.backgroundSettings.enabled = false
+    barText.dropshadowSettings.enabled = false
+    barText.outlineSettings.enabled = false
+    this.wordBar = barText
   }
 
-  private show(message: string): void {
-    this.panelLog.push(message)
-    if (this.panelText) this.panelText.text = message
+  /** A status or error message: shown on the panel as a one-page text, hides 5 s after the last action. */
+  private showMessage(message: string): void {
+    this.panelState.setPages([message], true)
+    this.render()
+  }
+
+  /** Index (in the whole text) of the word being spoken now, or -1. */
+  private currentWord(): number {
+    if (!this.speaking || !this.audio || this.wordTimings.length === 0) return -1
+    return wordIndexAt(this.wordTimings, this.audio.position * 1000)
+  }
+
+  /**
+   * Draw the panel from PanelState. The page text is what panelLog records; the bold mark on the spoken
+   * word is drawn on top and never logged. Marking is skipped when the pages and the timed words do not
+   * line up, or the printed text contains < or > (rich text would eat them).
+   */
+  private render(): void {
+    const page = this.panelState.text
+    if (page !== this.lastShown) {
+      this.lastShown = page
+      this.panelLog.push(page)
+    }
+    const word = this.panelState.visible ? this.currentWord() : -1
+    this.lastWord = word
+    const pages = this.panelState.pages
+    const canHighlight =
+      word >= 0 && this.wordTimings.length > 0 && canMark(pages) && pagesMatchTimings(pages, this.wordTimings.length)
+    const shown = canHighlight ? pageWithHighlight(pages, this.panelState.index, word) : page
+    if (this.panelText) {
+      this.panelText.enableRichText = canHighlight
+      this.panelText.text = shown
+    }
+    const timed = word >= 0 ? this.wordTimings[word] : undefined
+    if (this.wordBar) this.wordBar.text = timed ? timed.word : ""
+  }
+
+  /** Every frame: auto-hide 5 s after the last action (not while busy), and follow the audio word by word. */
+  private onUpdate(): void {
+    const busy = this.busy || this.speechPending || this.speaking
+    if (this.panelState.tick(busy)) {
+      this.render()
+      if (!busy && this.session.canSend("HIDE")) this.session.send("HIDE")
+      print("[Glow] panel hidden (auto, " + this.hideAfterSec + " s after the last action)")
+      return
+    }
+    if (this.panelState.visible && this.speaking && this.currentWord() !== this.lastWord) this.render()
   }
 
   /** Current panel text (for tests). */
   get panel(): string {
-    return this.panelText ? this.panelText.text : ""
+    return this.panelState.text
   }
 
   // ---- voice ----
