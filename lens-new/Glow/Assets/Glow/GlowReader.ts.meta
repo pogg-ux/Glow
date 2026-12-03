@@ -29,13 +29,18 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     hideAfterSec: false
+    mainTextShiftLeft: false
     maxCharsPerLine: false
     panelDistance: false
     panelDown: false
     panelRight: false
+    panelWidth: false
     rsgSecret: false
+    showPanelOnRead: false
     testImage: false
     testImage2: false
+    ttsSpeed: false
+    ttsVoice: false
     useTestImage: false
   ScriptTypesHidden:
     {}
@@ -50,9 +55,14 @@
       useTestImage: true
       testImage: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       testImage2: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      ttsVoice: alloy
+      ttsSpeed: !<float> 1.000000
+      showPanelOnRead: false
       panelDistance: !<float> 60.000000
       panelDown: !<float> 10.000000
       panelRight: !<float> 6.000000
+      mainTextShiftLeft: !<float> 3.000000
+      panelWidth: !<float> 20.000000
       maxCharsPerLine: !<float> 32.000000
       hideAfterSec: !<float> 5.000000
   ScriptTypes:
@@ -63,8 +73,13 @@
     - '// @input bool useTestImage = true {"hint":"Test image switch: on = send a prop image from docs/props instead of the live camera frame."}'
     - '// @input Asset.Texture testImage {"hint":"Test image 1 (key 1), e.g. Props/med-label.png."}'
     - '// @input Asset.Texture testImage2 {"hint":"Test image 2 (key 2), e.g. Props/med-label-BLURRY.png."}'
+    - '// @input string ttsVoice = "alloy" {"hint":"Voice for reading aloud (OpenAI TTS voice name, e.g. alloy, nova, sage)."}'
+    - '// @input float ttsSpeed = 1 {"hint":"Speaking speed, 1 = normal. Slower can help low-literacy and dyslexic readers."}'
+    - '// @input bool showPanelOnRead {"hint":"Off (default): read text is spoken only, panel stays hidden. On: also show the text pages (used by the LEAF C1 scenario)."}'
     - '// @input float panelDistance = 60 {"hint":"Panel distance in front of the camera, cm."}'
     - "// @input float panelDown = 10 {\"hint\":\"How far below eye line the panel's top edge sits, cm (10 cm at 60 cm is about 9.5 degrees down).\"}"
     - '// @input float panelRight = 6 {"hint":"How far right of center the panel sits, cm (6 cm at 60 cm is about 6 degrees)."}'
+    - '// @input float mainTextShiftLeft = 10.5 {"hint":"Read text only: how far left of the status position (\"Reading...\", messages) the main text sits, cm. Status messages do not move."}'
+    - '// @input float panelWidth = 20 {"hint":"Panel width in cm. The panel starts panelRight cm right of center and extends this far to the right."}'
     - '// @input float maxCharsPerLine = 32 {"hint":"Characters per panel line (the 6-line cap is counted on these lines)."}'
-    - '// @input float hideAfterSec = 5 {"hint":"Seconds the panel stays after reading ends, then it hides."}'
+    - '// @input float hideAfterSec = 5 {"hint":"Seconds after the last action (open, next, end of speech) before the panel hides itself."}'

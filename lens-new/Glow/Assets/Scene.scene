@@ -1859,7 +1859,15 @@
   ScriptAsset: !<reference> a1c4427a-b501-41c0-a6df-6b978b44d058
   ScriptInputsDefault:
     useTestImage: true
+    ttsVoice: true
+    ttsSpeed: true
+    showPanelOnRead: true
     panelDistance: true
+    panelDown: true
+    panelRight: true
+    panelWidth: true
+    maxCharsPerLine: true
+    hideAfterSec: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -1868,7 +1876,16 @@
       useTestImage: true
       testImage: !<reference.Texture> ce44f0c6-9b8d-472c-a478-c108de4ac086
       testImage2: !<reference.Texture> d92fa06a-827f-4301-90aa-4f899e7ae2d1
+      ttsVoice: alloy
+      ttsSpeed: !<float> 1.000000
+      showPanelOnRead: false
       panelDistance: !<float> 60.000000
+      panelDown: !<float> 10.000000
+      panelRight: !<float> 6.000000
+      mainTextShiftLeft: 10.500000
+      panelWidth: !<float> 20.000000
+      maxCharsPerLine: !<float> 32.000000
+      hideAfterSec: !<float> 5.000000
   ScriptTypes:
     "":
       {}
