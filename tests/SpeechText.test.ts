@@ -94,6 +94,20 @@ describe("SpeechText — label abbreviations", () => {
     expect(say("Exp 12/27")).toBe("expiration 12/27");
   });
 
+  it("the exact EXP line printed on docs/props/med-label.png: 'Exp: 12/7/2026'", () => {
+    // Printed form: "Exp" capital E, lowercase xp, a colon straight after, one space, then 12/7/2026.
+    expect(say("Exp: 12/7/2026")).toBe("expiration: 12 slash 7 slash 2026, or December seventh, 2026");
+    // The same line in the middle of the label, as the model returns it (lines joined by newlines).
+    const reply = "Refills: 2\nExp: 12/7/2026\nQuestions? Call (555) 010-4477";
+    expect(say(reply)).toBe(
+      "Refills: 2\nexpiration: 12 slash 7 slash 2026, or December seventh, 2026\nQuestions? Call (555) 010-4477");
+    // Small variations a vision model may return.
+    const nbsp = "Exp:\u00a012/7/2026";
+    for (const v of ["EXP: 12/7/2026", "Exp 12/7/2026", "Exp.: 12/7/2026", "Exp:12/7/2026", nbsp]) {
+      expect(say(v), v).toMatch(/^expiration/);
+    }
+  });
+
   it("expands QTY and RX", () => {
     expect(say("Qty: 20 tablets")).toBe("quantity: 20 tablets");
     expect(say("Rx No. 4471")).toBe("prescription No. 4471");

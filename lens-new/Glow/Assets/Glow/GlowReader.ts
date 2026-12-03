@@ -131,6 +131,8 @@ export class GlowReader extends BaseScriptComponent {
   wordTimings: WordTiming[] = []
   /** True while audio is playing. */
   speaking = false
+  /** True while the panel was opened with P: it stays until P or H. */
+  panelPinned = false
   /** True from the moment a TTS request goes out until its audio has finished (or failed / been stopped). */
   speechPending = false
   private asr: AsrModule | null = null
@@ -158,6 +160,7 @@ export class GlowReader extends BaseScriptComponent {
       else if (e.key === Keys.N) this.onVoice("next")
       else if (e.key === Keys.H) this.onVoice("hide")
       else if (e.key === Keys.S) this.onVoice("stop")
+      else if (e.key === Keys.P) this.togglePanel()
     })
   }
 
@@ -172,6 +175,7 @@ export class GlowReader extends BaseScriptComponent {
   /** "Hide": clear the panel now, cancel paging/auto-hide, and drop any reply still on its way. */
   hide(why: string, stopAudio: boolean = true): void {
     if (stopAudio) this.stopSpeech(why)
+    this.panelPinned = false
     this.gen++
     this.busy = false
     this.pages = []
@@ -187,6 +191,7 @@ export class GlowReader extends BaseScriptComponent {
    * Only an explicit hide / stop / new read stops audio.
    */
   private autoHide(why: string): void {
+    if (this.panelPinned) return // opened with P: stays until P / H
     const myGen = this.gen
     if (this.speechPending || this.speaking) {
       this.after(0.5, () => {
@@ -195,6 +200,26 @@ export class GlowReader extends BaseScriptComponent {
       return
     }
     this.hide(why, false)
+  }
+
+  /**
+   * Key P: show the text being read (the current page), or hide it again. Audio is not touched. While
+   * shown this way the panel stays until P / H: no auto-advance, no auto-hide. "next" pages through it.
+   */
+  togglePanel(): void {
+    if (this.panelPinned) {
+      this.panelPinned = false
+      this.show("")
+      print("[Glow] panel hidden (P)")
+      return
+    }
+    if (this.pages.length === 0) {
+      print("[Glow] panel: nothing has been read yet")
+      return
+    }
+    this.panelPinned = true
+    this.show(this.pages[this.pageIndex])
+    print("[Glow] panel shown (P)")
   }
 
   /** "Stop": silence the audio now and drop any speech still on its way. Does not touch the panel. */
@@ -243,6 +268,7 @@ export class GlowReader extends BaseScriptComponent {
     if (!this.session.canSend("CAPTURE")) this.session.send("HIDE")
     this.session.send("CAPTURE")
     this.busy = true
+    this.panelPinned = false
     this.stopSpeech("new read")
     const myGen = ++this.gen
     this.pages = []
@@ -315,6 +341,7 @@ export class GlowReader extends BaseScriptComponent {
     )
     this.pages = paginate(panel, this.maxCharsPerLine, MAX_LINES)
     if (this.pages.length === 0) this.pages = [""]
+    this.pageIndex = 0
     const plan = planSpeech(decision)
     if (decision && decision.action === "read" && !this.showPanelOnRead) {
       // Audio first: the read text is spoken, not shown. The pages are kept for the panel toggle.
@@ -337,6 +364,8 @@ export class GlowReader extends BaseScriptComponent {
     const myGen = ++this.speakGen
     this.speechPending = true
     this.spokenLog.push(plan.speech)
+    // Editor + prop image only (same privacy rule as the raw-reply log): show exactly what is sent to TTS.
+    if (this.useTestImage && global.deviceInfoSystem.isEditor()) print("[Glow] speech text: " + plan.speech)
     OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}).then(
       (track: AudioTrackAsset) => {
         if (myGen !== this.speakGen) return // stopped, hidden or replaced while it was on its way
@@ -373,6 +402,7 @@ export class GlowReader extends BaseScriptComponent {
     this.pageIndex = i
     const page = this.pages[i]
     this.show(page)
+    if (this.panelPinned) return // opened with P: the user pages with "next"; no timers
     // Until TTS reports real durations, a page "is read" after its estimated speaking time.
     // Messages (can't read, errors) are not read aloud as text pages, so reading ends at once.
     const isText = this.session.state === "reading"

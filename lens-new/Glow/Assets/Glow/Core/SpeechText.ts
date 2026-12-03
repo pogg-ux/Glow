@@ -67,11 +67,13 @@ const UNIT_ABBREVIATIONS: Readonly<Record<string, string>> = {
 /** Label abbreviations that TTS would say as nonsense words ("exp"). Spoken form only. */
 export function findAbbreviations(text: string): FoundAbbreviation[] {
   const out: FoundAbbreviation[] = [];
-  const word = /(?<!\p{L})([A-Za-z]+)(?![\p{L}\p{N}])/gu;
+  // No regex lookbehind: the Lens Studio script engine is not guaranteed to support it.
+  const word = /[A-Za-z]+/g;
   let m: RegExpExecArray | null;
   while ((m = word.exec(text)) !== null) {
-    const raw = m[1]!;
+    const raw = m[0];
     const start = m.index;
+    if (/\p{L}/u.test(text[start - 1] ?? "") || /[\p{L}\p{N}]/u.test(text[start + raw.length] ?? "")) continue;
     let spoken = WORD_ABBREVIATIONS[raw];
     if (spoken === undefined && UNIT_ABBREVIATIONS[raw] !== undefined && /\d\s?$/.test(text.slice(Math.max(0, start - 2), start))) {
       spoken = UNIT_ABBREVIATIONS[raw];
