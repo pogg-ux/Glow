@@ -2,6 +2,8 @@
 
 Glow is reading help in your glasses (Snap Specs) for people who can see the page but can't easily read it: adults with low literacy, low vision or dyslexia. Look at a medication label, bill or notice and say "read this", or pinch and hold: Glow reads it **out loud**, privately, and keeps the text off your view until you ask for it. It can say it simpler (every number and dose must survive, or it reads the original instead), explain a word in one plain sentence, and highlight the spoken word on a small panel. It never guesses at blurry text and never gives advice. Built for Learn AR with SPECS, Round 2.
 
+**Who it's for.** About 59 million U.S. adults (28%) read at PIAAC Level 1 or below (2023); about 49.5 million U.S. adults report trouble seeing even with glasses or contacts (2024 NHIS); and an estimated 5 to 10% of people have dyslexia, possibly up to 17%. These groups overlap, so the numbers must never be added together. *Sources: ProLiteracy / NCES PIAAC 2023; American Foundation for the Blind (2024 NHIS); University of Michigan Dyslexia Help.*
+
 Design: [`docs/design-brief.md`](docs/design-brief.md) · Why things are the way they are: [`docs/decisions.md`](docs/decisions.md) · What doesn't work yet: [`docs/limitations.md`](docs/limitations.md) · Test results: [`leaf/results.md`](leaf/results.md)
 
 ## How to run

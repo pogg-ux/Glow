@@ -19,13 +19,13 @@ Three groups who all hit the same wall: the page is in front of them and they ca
 
 | Group | Estimate |
 |-------|----------|
-| **Low literacy** (adults who read below the level everyday documents expect) | about 59 million |
-| **Low vision** (print is too small or unclear to read comfortably) | about 32 million |
-| **Dyslexia** | an estimated 17 to 58 million (the range is wide because estimates differ) |
+| **Low literacy** (adults who read below the level everyday documents expect) | about 59 million U.S. adults (28%) at PIAAC Level 1 or below, 2023 |
+| **Trouble seeing** | about 49.5 million U.S. adults report trouble seeing even with glasses or contacts (2024 NHIS) |
+| **Dyslexia** | an estimated 5 to 10% of people, possibly up to 17% |
 
-**The groups overlap, so the numbers must never be added together.** Many people with dyslexia also read below the expected level, and many with low vision are older adults who also struggle with dense print. Nobody knows the size of the union, so Glow does not claim one.
+**The groups overlap, so the numbers must never be added together.** Many people are in more than one group, and nobody knows the size of the union, so Glow does not claim one.
 
-*These are estimates; the sources still need to be cited before the numbers go in the Devpost write-up.*
+*Sources: low literacy, ProLiteracy / NCES PIAAC 2023. Trouble seeing, American Foundation for the Blind (2024 National Health Interview Survey). Dyslexia, University of Michigan Dyslexia Help.*
 
 Secondary users are adult-education programs, workforce centers and caregivers.
 
