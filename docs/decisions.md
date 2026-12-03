@@ -21,7 +21,7 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 
 **Details:**
 - **Numbers stay whole across lines.** A number never wraps away from the number or unit after it: "250 mg", "(555) 010-4477" and "10 days" always stay on one line, so a learning reader never has to join a dose across a line break.
-- **What "reading ends" means today.** TTS isn't built yet, so it means the estimated time to say the last page, at 150 words per minute with a 1 s minimum. When TTS lands, the real end of the audio replaces the estimate.
+- **What "reading ends" means.** The panel never auto-hides while Glow is reading, fetching the audio or speaking. The 5 s starts when the audio ends (see "Audio first" below). Before TTS existed this was an estimate at 150 words per minute; `PanelPager` still has that estimate but the lens no longer relies on it.
 - **Messages hide too.** The "I can't read that clearly" message and error messages count as read at once, so they also hide 5 s after they appear. The startup hint "Say 'Read this.'" hides after 5 s as well.
 
 **Where in the code:**
@@ -41,7 +41,9 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 2. **The panel appears only on request** (gesture, key or voice). The panel rules above still apply: below eye line, right of center, text only, max 6 lines per page, auto-hide 5 s, center of view open.
 3. **Discreet hand gestures** are an input path for people in public. The audience is now low literacy, low vision and dyslexia.
 
-**Commands:** `READ`, `TOGGLE_PANEL`, `NEXT_PAGE`, `HIDE_PANEL`, `STOP`. Keys, gestures and voice all call the same handlers.
+**Why (the audio-first change):** brief v1 led with a floating text panel and a karaoke highlight, with audio as the voice-over. The audience is now low literacy, low vision and dyslexia, and for them the audio is the help: a panel of text is not what a low-vision reader or a struggling reader needs in front of them. Audio that only the wearer hears, and a pinch nobody notices, also keep the reading private in public. And the page itself should stay in view ("Keeps the center of view open" above). So audio is the default and the panel is something you ask for. The panel rules above, and the highlight, still apply when it is open. *(Reasoning written 2026-12-03 from the product direction; edit it if it is not how you would put it.)*
+
+**Commands:** `READ`, `TOGGLE_PANEL`, `SHOW_PANEL`, `NEXT_PAGE`, `HIDE_PANEL`, `STOP`, `SIMPLIFY`, `ORIGINAL`, `WORD_HELP` (`src/core/GlowCommands.ts`). Keys, gestures and voice all call the same handler, `runCommand()`. The README has the key table.
 
 **Gestures:** right pinch held 500 ms = READ (a shorter pinch does nothing). Left pinch = TOGGLE_PANEL. Grab (either hand) = STOP. The same command twice within 300 ms is ignored.
 
@@ -91,7 +93,7 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Panel:** like a read, simplified text is spoken and the panel stays closed unless it was already open (or `showPanelOnRead`). While waiting for the model, "Simplifying..." shows when the panel was closed.
 - **Model call:** same `gpt-4.1` and Remote Service Gateway token as the read, with the existing `simplifyPrompt`, 25 s timeout.
 - **Code:** `src/core/Simplify.ts` (decision, tested), `src/core/ReadAloud.ts` (spoken prefix, timing), `GlowReader.ts` (`simplify()`, `original()`, `showText()`). Tests: `tests/Simplify.test.ts`.
-- **Not verified:** no real model reply has been through it yet. NumberGuard is strict on purpose, so a real rewrite may be rejected more often than expected; that falls back to the original, which is the safe direction. No LEAF scenarios were added for C3/C4 (they would need to be added to the Lens Studio scene).
+- **Not verified:** no real model reply has been through it yet. NumberGuard is strict on purpose, so a real rewrite may be rejected more often than expected; that falls back to the original, which is the safe direction. LEAF scenarios for C3 and C4 were written 2026-12-03 (`glow-c3-simplify-succeeds`, `glow-c3-numberguard-rejects`, `glow-c4-numbers-kept`) but have not been run; see `leaf/results.md`.
 
 ## Voice commands (decided 2026-12-03)
 
@@ -108,3 +110,18 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Panel:** the word (capitals) and its meaning show only while the panel is open, and only while the help is spoken. A closed panel stays closed.
 - **Code:** `src/core/WordHelp.ts` (tested), `GlowReader.wordHelp()`. `Prompts.wordPrompt` (older: syllables, sayItLike) is no longer used by the lens.
 - **Not verified:** no real model reply has been through it yet, and the microphone path is unconfirmed (see `docs/limitations.md`).
+
+## NumberGuard is strict on purpose (decided 2026-12-02, kept 2026-12-03)
+
+*Why this is its own entry: it is the choice the whole safety story rests on, and it will look too strict to anyone who tries it.*
+
+- **The rule:** a simplified text is used only if it has exactly the same number-like facts as the original, the same number of times, in the same order. Those facts are numbers with units, signs and comparators, fractions and ratios, dates, clock times, money, phone numbers, frequency words ("daily", "twice"), weekdays, **negatives** ("not", "never", "no", "n't", "avoid", "without") together with what they apply to, and meaning-flip words ("before", "after", "until", "unless", "except", "only", "stop").
+- **What counts as the same:** harmless rewrites still match ("two tablets" = "2 tablets", "twice daily" = "2 times a day", "500 milligrams" = "500 mg", "$1,250.00" = "$1250"). Anything NumberGuard cannot prove equal counts as a change.
+- **Why strict:** the two possible mistakes are not equal. A **false reject** costs the listener one re-read of the original, with a spoken "I couldn't simplify that safely. Here is the original." A **false accept** could turn "do not take with food" into "take with food", or 10 mg into 100 mg, said in a friendly voice to someone who trusts it. So when in doubt it rejects. A prompt asking the model to keep the numbers is not a guarantee, so the same rule is enforced again in code.
+- **What it costs:** real rewrites may be rejected more often than expected. That is the safe direction, and the announcement means the listener always knows which text they are hearing.
+- **The same stance elsewhere:** word help refuses any meaning that holds a number or advice (see "Word help"), and the read gate refuses to guess at blurry text.
+- **Code:** `src/core/NumberGuard.ts`, `src/core/Simplify.ts`. Tests: `tests/NumberGuard.test.ts`, `tests/Simplify.test.ts`, `tests/LeafSimplify.test.ts`.
+
+## Form helper cut (decided 2026-12-03)
+
+Criterion 6 (read a form field by field and explain each, never fill one) was cut for the Dec 7 deadline: it needs a job application prop, a new vision read for fields, and a form mode for the N key, more than the time left. It is described in `docs/design-brief.md`, section 11, with what is still needed. The brief's cut order named it first.
