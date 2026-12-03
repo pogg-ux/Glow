@@ -12,7 +12,7 @@ Props: `docs/props/` only. That folder is the single source for printing and for
 | 3a | Say it simpler: succeeds | `glow-c3-simplify-succeeds` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
 | 3b | Say it simpler: NumberGuard rejects | `glow-c3-numberguard-rejects` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
 | 4 | Numbers preserved | `glow-c4-numbers-kept` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
-| 5 | Word help | — | — | not built | — |
+| 5 | Word help | `glow-c5-word-help` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
 | 6 | Form helper | — | — | not built | — |
 
 "Manual Preview" means keys 1 and 2 pressed in the Preview, with the panel checked by eye by Philip. The Lens Studio log lines are copied below.
@@ -148,6 +148,30 @@ The scenario also checks the live word timings if the audio is back in time. If 
 Checked by unit test: a good rewrite of the label has the same ordered numbers as the label, and each phrase above is in the label's list.
 
 **Can fail for a safe reason:** if the model drops or changes a number, GlowReader reads the original instead, and the scenario fails on "panel is on the simplified text". That is the correct safe behavior, but C4 is not met by that run. Rerun, and record each attempt here.
+
+```
+(not run yet)
+```
+
+---
+
+## C5 — Word help: "What does [word] mean?"
+
+Written 2026-12-03. **Not run in the Preview yet.** Checked by unit tests only (`tests/WordHelp.test.ts`, 47 tests).
+
+**Pass condition:**
+- Voice "what does drowsiness mean" (or key **W** in the Preview) gives ONE plain sentence, then the word again slowly.
+- A medical word ends the meaning with "Check with your pharmacist."; a legal word with "Ask the office."
+- A meaning with a number, a dose, an amount unit or how-often words, or one that tells the user what to do, is never spoken: Glow says "I'm not sure what that word means." and does not repeat the word.
+- The word and its meaning show on the panel only while the panel is open, and the panel goes back to the text afterwards.
+
+LEAF `glow-c5-word-help` runs four stages on the real med label read: A voice route with the panel open (canned model reply), B panel closed, C a canned reply that holds a dose, D the real model for "drowsiness". Needs the OpenAI token, internet and sound (it waits for both utterances).
+
+**Manual check needed from Philip (Preview, sound on):**
+1. Press 1 and let the label be read. Press P to open the panel.
+2. Press **W** while the label is being read: it explains the word being spoken. If nothing is playing it picks the longest word on the label (ZENTROLIX).
+3. Listen: one sentence, then (for a medical word) "Check with your pharmacist.", then the word slowly. The panel should show the word in capitals and the meaning, then go back to the label text.
+4. Say "what does drowsiness mean". If nothing happens, speech recognition is not working in the Preview (see `docs/limitations.md`); use key W.
 
 ```
 (not run yet)

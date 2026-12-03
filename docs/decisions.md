@@ -98,3 +98,13 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Matching is pure and strict:** `src/core/VoiceCommands.ts` (`matchVoiceCommand`). Glow listens all the time, so only a whole utterance that is a command counts; room talk ("don't read this") never triggers anything. Tests: `tests/VoiceCommands.test.ts`.
 - **Commands by voice:** "read this", "say it simpler", "original", "stop", "show text" (new `SHOW_PANEL`: opens, never closes), "hide", "next". All go through `runCommand()` like the keys and gestures. Keys are unchanged.
 - **Not verified:** the `AsrModule` microphone path has not been confirmed in the Preview. See `docs/limitations.md`.
+
+## Word help (decided 2026-12-03)
+
+- **Ask:** voice "what does [word] mean" (exactly one word; also "what does the word X mean", "what is the meaning of X") or key **W**. Both end in `runCommand(GlowCommand.WORD_HELP, word)`. The key has no word to carry, so it takes the word being spoken, else the longest word of the text.
+- **Say:** one plain sentence (about 6th-grade words: at most 25 words, no long words, short on average), then the word alone again at speed 0.6. Two TTS requests, one after the other. The brief's spelling-out of the word is dropped on purpose.
+- **Medical and legal words:** the code adds "Check with your pharmacist." or "Ask the office." itself, from a word list and the model's `kind`, so the wording is fixed.
+- **Never a dose:** a meaning with a digit, a spelled-out amount, a unit (mg, ml, teaspoon...), how-often words or advice ("you should take...") is thrown away and Glow says "I'm not sure what that word means." Only the first sentence is ever used. The prompt asks for the same, but the code checks it again (`src/core/WordHelp.ts`).
+- **Panel:** the word (capitals) and its meaning show only while the panel is open, and only while the help is spoken. A closed panel stays closed.
+- **Code:** `src/core/WordHelp.ts` (tested), `GlowReader.wordHelp()`. `Prompts.wordPrompt` (older: syllables, sayItLike) is no longer used by the lens.
+- **Not verified:** no real model reply has been through it yet, and the microphone path is unconfirmed (see `docs/limitations.md`).

@@ -11,7 +11,7 @@ export interface Prompt {
   user: string;
 }
 
-const NO_ADVICE =
+export const NO_ADVICE =
   "You are a reading helper, not an advisor. Never give medical, legal or financial advice. " +
   "Never turn a label into an instruction for the user (say what the label says, not what they should do).";
 

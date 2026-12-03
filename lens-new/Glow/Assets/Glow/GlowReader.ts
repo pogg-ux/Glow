@@ -41,6 +41,8 @@ import {PanelState} from "./Core/PanelState"
 import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
 import {matchVoiceCommand} from "./Core/VoiceCommands"
+import {SLOW_WORD_SPEED, decideWordHelp, matchWordQuestion, pickWordForHelp, wordHelpPrompt} from "./Core/WordHelp"
+import type {WordHelpResult} from "./Core/WordHelp"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
 import {planRejectedSimplifySpeech, planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
@@ -108,6 +110,16 @@ export class GlowReader extends BaseScriptComponent {
    * model, so a scenario can force a good or a bad rewrite. Not an @input: always null in normal use.
    */
   testSimplifyReply: string | null = null
+
+  /** LEAF only: when not null, word help uses this text as the model's reply instead of calling the model. */
+  testWordHelpReply: string | null = null
+
+  /** Speed of every string sent to TTS, in order (tests check the slow repeat of the word). */
+  readonly speedLog: number[] = []
+  /** What the last word help decided (for tests). */
+  lastWordHelp: WordHelpResult | null = null
+  /** Word + meaning shown while help is spoken, only if the panel is open. null = no help in progress. */
+  private helpPanel: string | null = null
 
   @input
   @hint("Panel distance in front of the camera, cm.")
@@ -188,7 +200,7 @@ export class GlowReader extends BaseScriptComponent {
   }
   /** The label on the panel for the current text ("SIMPLIFIED" or ""). */
   get panelLabel(): string {
-    return this.panelState.visible && this.isSimplified ? SIMPLIFIED_LABEL : ""
+    return this.panelState.visible && this.isSimplified && this.helpPanel === null ? SIMPLIFIED_LABEL : ""
   }
   /** True from the moment a TTS request goes out until its audio has finished (or failed / been stopped). */
   speechPending = false
@@ -226,6 +238,7 @@ export class GlowReader extends BaseScriptComponent {
       else if (e.key === Keys.P) this.runCommand(GlowCommand.TOGGLE_PANEL)
       else if (e.key === Keys.Y) this.runCommand(GlowCommand.SIMPLIFY)
       else if (e.key === Keys.O) this.runCommand(GlowCommand.ORIGINAL)
+      else if (e.key === Keys.W) this.runCommand(GlowCommand.WORD_HELP) // the word being spoken, else the longest word
       else if (e.key === Keys.B && this.backdrop) this.toggleBackdrop() // recording aid, not a Glow command
     })
   }
@@ -240,7 +253,7 @@ export class GlowReader extends BaseScriptComponent {
   }
 
   /** The one place every input (keys, voice, later gestures) ends up. */
-  runCommand(command: GlowCommand): void {
+  runCommand(command: GlowCommand, arg: string = ""): void {
     switch (command) {
       case GlowCommand.READ:
         this.readThis()
@@ -266,6 +279,9 @@ export class GlowReader extends BaseScriptComponent {
       case GlowCommand.ORIGINAL:
         this.original()
         break
+      case GlowCommand.WORD_HELP:
+        this.wordHelp(arg)
+        break
     }
   }
 
@@ -275,7 +291,12 @@ export class GlowReader extends BaseScriptComponent {
    */
   onVoice(text: string): void {
     const command = matchVoiceCommand(text)
-    if (command !== null) this.runCommand(command)
+    if (command !== null) {
+      this.runCommand(command)
+      return
+    }
+    const word = matchWordQuestion(text) // "what does drowsiness mean"
+    if (word !== null) this.runCommand(GlowCommand.WORD_HELP, word)
   }
 
   /** "Hide": clear the panel now, forget the pages, stop the audio, and drop any reply still on its way. */
@@ -331,6 +352,7 @@ export class GlowReader extends BaseScriptComponent {
       }
     }
     if (was) print("[Glow] speech stopped (" + why + ")")
+    this.endHelp()
     this.render() // clears the word highlight
   }
 
@@ -490,6 +512,79 @@ export class GlowReader extends BaseScriptComponent {
     this.showText(original, "original", this.panelState.visible && this.panelKind === "text")
   }
 
+  /**
+   * "What does [word] mean?": the model gives one plain sentence; WordHelp checks it (no numbers, no advice, plain
+   * words) and adds the pharmacist / office note for medical / legal words. Glow says the meaning, then the word
+   * again slowly. The word and meaning show on the panel only while the panel is open.
+   * Voice passes the word; the key passes none: then it is the word being spoken, else the longest word of the text.
+   */
+  async wordHelp(requested: string = ""): Promise<WordHelpResult | null> {
+    if (this.busy) return null
+    const text = this.textMode === "simplified" && this.simplifiedText !== null ? this.simplifiedText : this.originalText
+    const spoken = this.currentWord()
+    const word = requested.trim() !== "" ? requested.trim() : pickWordForHelp(text ?? "", spoken >= 0 ? this.wordTimings[spoken].word : "")
+    if (word === "") {
+      print("[Glow] word help: no word to explain (read something first)")
+      this.showMessage(MSG_NOTHING)
+      return null
+    }
+    const canned = this.testWordHelpReply
+    const token = this.readToken()
+    if (canned === null) {
+      if (!token) {
+        this.showMessage(MSG_NO_TOKEN)
+        return null
+      }
+      if (!global.deviceInfoSystem.isInternetAvailable()) {
+        this.showMessage(MSG_OFFLINE)
+        return null
+      }
+    }
+    this.busy = true
+    this.stopSpeech("word help")
+    const myGen = this.gen
+    if (this.session.canSend("WORD_HELP")) this.session.send("WORD_HELP")
+    let raw: string
+    try {
+      raw = canned !== null ? canned : await this.withTimeout(this.askWordHelp(word, lineWith(text ?? "", word), token), "word help")
+    } catch (e) {
+      if (myGen !== this.gen) return null
+      this.busy = false
+      print("[Glow] word help failed: " + e)
+      this.endHelp()
+      this.showMessage(MSG_ERROR)
+      return null
+    }
+    if (myGen !== this.gen) return null // hidden or a new read while it was on its way
+    this.busy = false
+    const result = decideWordHelp(word, raw)
+    this.lastWordHelp = result
+    if (global.deviceInfoSystem.isEditor()) print("[Glow] word help (" + word + "): " + (result.ok ? "ok, " + result.kind : "not sure, " + result.reason))
+    this.helpPanel = result.panel
+    this.render()
+    // The meaning first; then, if there is one, the word again slowly.
+    const slow = result.ok ? helpPlan(result.slowWord) : null
+    this.speak(helpPlan(result.spoken), false, this.ttsSpeed, () => {
+      if (slow) this.speak(slow, false, SLOW_WORD_SPEED, () => this.finishHelp())
+      else this.finishHelp()
+    })
+    return result
+  }
+
+  /** Word help is over (its audio ended): the panel goes back to the text, and an audio-only session ends. */
+  private finishHelp(): void {
+    if (this.helpPanel === null) return
+    this.endHelp()
+    this.render()
+    if (!this.panelState.visible) this.endSession()
+  }
+
+  /** Drop the word/meaning from the panel and leave the word-help state. Safe to call at any time. */
+  private endHelp(): void {
+    this.helpPanel = null
+    if (this.session.state === "wordHelp" && this.session.canSend("HELP_DONE")) this.session.send("HELP_DONE")
+  }
+
   /** Put a text on the panel (opened only if it already was, or showPanelOnRead) and read it aloud. */
   private showText(text: string, mode: "original" | "simplified", open: boolean, rejected: boolean = false): void {
     this.textMode = mode
@@ -543,21 +638,23 @@ export class GlowReader extends BaseScriptComponent {
   }
 
   /** Turn a speech plan into audio through OpenAI TTS (Remote Service Gateway). Silent on any failure. */
-  private speak(plan: SpeakPlan, endsSession: boolean): void {
+  private speak(plan: SpeakPlan, endsSession: boolean, speed: number = this.ttsSpeed, onDone?: () => void): void {
     const token = this.readToken()
     if (!token || !this.applyToken(token)) {
       this.speechPending = false
       print("[Glow] speech skipped: no OpenAI token")
       if (endsSession) this.endSession()
+      if (onDone) onDone()
       return
     }
     const myGen = ++this.speakGen
     this.speechPending = true
     this.spokenLog.push(plan.speech)
+    this.speedLog.push(speed)
     // Editor + prop image only (same privacy rule as the raw-reply log): show exactly what is sent to TTS.
     if (this.useTestImage && global.deviceInfoSystem.isEditor()) print("[Glow] speech text: " + plan.speech)
     this.withTimeout(
-      OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}),
+      OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed}),
       "text-to-speech",
       TTS_TIMEOUT_SEC
     ).then(
@@ -574,6 +671,7 @@ export class GlowReader extends BaseScriptComponent {
           this.wordTimings = []
           this.render() // clears the word highlight
           if (endsSession) this.endSession()
+          if (onDone) onDone()
         })
         this.audio.play(1)
         print("[Glow] speaking " + plan.speech.length + " chars, " + Math.round(this.audio.duration * 10) / 10 + " s")
@@ -583,6 +681,7 @@ export class GlowReader extends BaseScriptComponent {
         this.speechPending = false
         print("[Glow] text-to-speech failed: " + e)
         if (endsSession) this.endSession()
+        if (onDone) onDone()
       }
     )
   }
@@ -618,6 +717,26 @@ export class GlowReader extends BaseScriptComponent {
   private applyToken(token: string): boolean {
     ;(RemoteServiceGatewayCredentials as any).openAIToken = token
     return RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.OpenAI) === token
+  }
+
+  private askWordHelp(word: string, context: string, token: string): Promise<string> {
+    if (!this.applyToken(token)) return Promise.reject("OpenAI token did not reach Remote Service Gateway")
+    const p = wordHelpPrompt(word, context)
+    return OpenAI.chatCompletions({
+      model: VISION_MODEL,
+      temperature: 0,
+      max_tokens: 200,
+      response_format: {type: "json_object"},
+      messages: [
+        {role: "system", content: p.system},
+        {role: "user", content: p.user},
+      ],
+    }).then((resp: any) => {
+      const msg = resp && resp.choices && resp.choices[0] && resp.choices[0].message
+      const content = msg ? msg.content : null
+      if (typeof content !== "string" || content.trim() === "") throw "empty reply"
+      return content
+    })
   }
 
   private askSimplify(original: string, token: string): Promise<string> {
@@ -787,19 +906,21 @@ export class GlowReader extends BaseScriptComponent {
    * line up, or the printed text contains < or > (rich text would eat them).
    */
   private render(): void {
-    const page = this.panelState.text
+    // While word help is spoken and the panel is open, the panel shows the word and its meaning instead of the text.
+    const helpOn = this.helpPanel !== null && this.panelState.visible
+    const page = helpOn ? (this.helpPanel as string) : this.panelState.text
     if (page !== this.lastShown) {
       this.lastShown = page
       this.panelLog.push(page)
     }
-    const word = this.panelState.visible ? this.currentWord() : -1
+    const word = this.panelState.visible && !helpOn ? this.currentWord() : -1
     this.lastWord = word
     const pages = this.panelState.pages
     const canHighlight =
       word >= 0 && this.wordTimings.length > 0 && canMark(pages) && pagesMatchTimings(pages, this.wordTimings.length)
     const shown = canHighlight ? pageWithHighlight(pages, this.panelState.index, word) : page
     // Status messages draw in the status box; read text draws in the main box. The other box is empty.
-    const isText = this.panelKind === "text"
+    const isText = helpOn || this.panelKind === "text"
     if (this.statusText) this.statusText.text = isText ? "" : page
     if (this.panelText) {
       this.panelText.enableRichText = isText && canHighlight
@@ -867,7 +988,21 @@ function keyName(key: number): string {
   names[Keys.B] = "B"
   names[Keys.Y] = "Y"
   names[Keys.O] = "O"
+  names[Keys.W] = "W"
   return names[key] || "other(" + key + ")"
+}
+
+/** A speech plan for help text: plain speech, no word highlight (the panel shows the help text, not the read text). */
+function helpPlan(speech: string): SpeakPlan {
+  return {speech, displayText: "", spokenWords: null, isCantRead: false, prefix: ""}
+}
+
+/** The line of the text that holds the word (context for the model), or "". */
+function lineWith(text: string, word: string): string {
+  const w = word.toLowerCase()
+  const lines = text.split("\n")
+  for (let i = 0; i < lines.length; i++) if (lines[i].toLowerCase().indexOf(w) !== -1) return lines[i].trim()
+  return ""
 }
 
 function encodeJpeg(tex: Texture): Promise<string> {

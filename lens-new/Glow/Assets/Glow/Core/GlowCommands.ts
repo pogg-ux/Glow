@@ -21,6 +21,8 @@ export const GlowCommand = {
   STOP: "STOP",
   /** "Say it simpler": plain-language version of the last text read (numbers must survive). */
   SIMPLIFY: "SIMPLIFY",
+  /** "What does [word] mean?": one plain sentence, then the word again slowly. Voice carries the word; the key picks one. */
+  WORD_HELP: "WORD_HELP",
   /** "Original": back to the verbatim text. */
   ORIGINAL: "ORIGINAL",
 } as const;
