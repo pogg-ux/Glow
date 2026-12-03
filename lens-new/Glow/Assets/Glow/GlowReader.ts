@@ -112,7 +112,7 @@ export class GlowReader extends BaseScriptComponent {
 
   @input
   @hint("Read text only: how far left of the status position (\"Reading...\", messages) the main text sits, cm. Status messages do not move.")
-  mainTextShiftLeft: number = 9
+  mainTextShiftLeft: number = 10.5
 
   @input
   @hint("Panel width in cm. The panel starts panelRight cm right of center and extends this far to the right.")
