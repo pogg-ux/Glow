@@ -16,6 +16,10 @@ export const GlowCommand = {
   HIDE_PANEL: "HIDE_PANEL",
   /** Stop speaking right now. */
   STOP: "STOP",
+  /** "Say it simpler": plain-language version of the last text read (numbers must survive). */
+  SIMPLIFY: "SIMPLIFY",
+  /** "Original": back to the verbatim text. */
+  ORIGINAL: "ORIGINAL",
 } as const;
 
 export type GlowCommand = (typeof GlowCommand)[keyof typeof GlowCommand];

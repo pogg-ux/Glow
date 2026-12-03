@@ -8,7 +8,11 @@
 // Gateway, same token as the vision call). A reject speaks only the fixed can't-read message. "stop" / hide
 // silence the audio at once. The read text stays OFF the panel unless showPanelOnRead is on (a later step adds
 // the panel toggle). Status and error messages still use the panel.
-// Not yet: simplify, word help (later steps).
+// "Say it simpler" (key Y / voice): the model rewrites the last read text in plain language; NumberGuard
+// must find every number, dose, date, amount and unit unchanged, else the rewrite is dropped and the ORIGINAL
+// is read again (core/Simplify.ts). Simplified text is labeled SIMPLIFIED on the panel and spoken with
+// "Simplified:" first. Key O / voice "original" brings the verbatim text back.
+// Not yet: word help (later step).
 //
 // Test image switch: when `useTestImage` is on, "read this" sends a prop texture (imported from
 // docs/props/) instead of the live camera frame: `testImage` when activeTestImage is 1, `testImage2` when 2.
@@ -26,7 +30,8 @@
 
 import {OpenAI} from "RemoteServiceGateway.lspkg/HostedExternal/OpenAI"
 import {AvaliableApiTypes, RemoteServiceGatewayCredentials} from "RemoteServiceGateway.lspkg/RemoteServiceGatewayCredentials"
-import {readPrompt} from "./Core/Prompts"
+import {readPrompt, simplifyPrompt} from "./Core/Prompts"
+import {SIMPLIFIED_LABEL, decideSimplify} from "./Core/Simplify"
 import {parseReadResult} from "./Core/ReadResult"
 import {gate, CANT_READ_MESSAGE} from "./Core/ConfidenceGate"
 import type {GateDecision} from "./Core/ConfidenceGate"
@@ -37,9 +42,8 @@ import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings
 import {GlowCommand} from "./Core/GlowCommands"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
-import {planSpeech, timingsFor} from "./Core/ReadAloud"
+import {planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
-import {wordIndexAt} from "./Core/WordTimer"
 import type {WordTiming} from "./Core/WordTimer"
 
 const VISION_MODEL = "gpt-4.1"
@@ -50,9 +54,13 @@ const READ_THIS = /\bread (this|that|it)\b/i
 const HIDE = /\bhide\b/i
 const NEXT = /\bnext\b/i
 const STOP = /\bstop\b/i
+const SIMPLER = /\bsimpl(er|ify|ified)\b/i
+const ORIGINAL_WORD = /\boriginal\b/i
 
 export const MSG_LISTENING = "Say \"Read this.\""
 export const MSG_READING = "Reading..."
+export const MSG_SIMPLIFYING = "Simplifying..."
+export const MSG_NOTHING = "Read something first. Say \"Read this.\""
 export const MSG_NO_TOKEN = "Glow needs its OpenAI token (Assets/Local/RsgSecret.json)."
 export const MSG_OFFLINE = "Reading needs an internet connection."
 export const MSG_ERROR = "Something went wrong. Say \"Read this\" to try again."
@@ -150,6 +158,14 @@ export class GlowReader extends BaseScriptComponent {
   /** What the panel is showing: a status message, or the read text. */
   private panelKind: "status" | "text" = "status"
   private wordBar: Text | null = null
+  /** "SIMPLIFIED" label above the main text, shown only while simplified text is on the panel. */
+  private labelText: Text | null = null
+  /** The last text that passed the gate and was read (kept in memory only; cleared by hide and new reads). */
+  private originalText: string | null = null
+  /** The last guarded simplification of originalText, so asking again does not call the model again. */
+  private simplifiedText: string | null = null
+  /** Which text the panel and audio are on. */
+  private textMode: "original" | "simplified" = "original"
   private gestures: GlowGestures | null = null
   /** Preview-only black backdrop for video capture (key B). Off by default; never runs on device. */
   private backdrop: GlowRecordingBackdrop | null = null
@@ -165,6 +181,14 @@ export class GlowReader extends BaseScriptComponent {
   wordTimings: WordTiming[] = []
   /** True while audio is playing. */
   speaking = false
+  /** True while "SIMPLIFIED" text is the current text. */
+  get isSimplified(): boolean {
+    return this.textMode === "simplified" && this.panelKind === "text"
+  }
+  /** The label on the panel for the current text ("SIMPLIFIED" or ""). */
+  get panelLabel(): string {
+    return this.panelState.visible && this.isSimplified ? SIMPLIFIED_LABEL : ""
+  }
   /** True from the moment a TTS request goes out until its audio has finished (or failed / been stopped). */
   speechPending = false
   private asr: AsrModule | null = null
@@ -199,6 +223,8 @@ export class GlowReader extends BaseScriptComponent {
       else if (e.key === Keys.H) this.runCommand(GlowCommand.HIDE_PANEL)
       else if (e.key === Keys.S) this.runCommand(GlowCommand.STOP)
       else if (e.key === Keys.P) this.runCommand(GlowCommand.TOGGLE_PANEL)
+      else if (e.key === Keys.Y) this.runCommand(GlowCommand.SIMPLIFY)
+      else if (e.key === Keys.O) this.runCommand(GlowCommand.ORIGINAL)
       else if (e.key === Keys.B && this.backdrop) this.toggleBackdrop() // recording aid, not a Glow command
     })
   }
@@ -230,6 +256,12 @@ export class GlowReader extends BaseScriptComponent {
       case GlowCommand.STOP:
         this.stopSpeech("command")
         break
+      case GlowCommand.SIMPLIFY:
+        this.simplify()
+        break
+      case GlowCommand.ORIGINAL:
+        this.original()
+        break
     }
   }
 
@@ -238,6 +270,8 @@ export class GlowReader extends BaseScriptComponent {
     if (HIDE.test(text)) this.runCommand(GlowCommand.HIDE_PANEL)
     else if (STOP.test(text)) this.runCommand(GlowCommand.STOP)
     else if (READ_THIS.test(text)) this.runCommand(GlowCommand.READ)
+    else if (SIMPLER.test(text)) this.runCommand(GlowCommand.SIMPLIFY)
+    else if (ORIGINAL_WORD.test(text)) this.runCommand(GlowCommand.ORIGINAL)
     else if (NEXT.test(text)) this.runCommand(GlowCommand.NEXT_PAGE)
   }
 
@@ -247,6 +281,9 @@ export class GlowReader extends BaseScriptComponent {
     this.gen++
     this.busy = false
     this.panelState.clear()
+    this.originalText = null // privacy: nothing of what was read stays after "hide"
+    this.simplifiedText = null
+    this.textMode = "original"
     if (this.session.canSend("HIDE")) this.session.send("HIDE")
     this.render()
     print("[Glow] panel hidden (" + why + ")")
@@ -313,6 +350,9 @@ export class GlowReader extends BaseScriptComponent {
     this.stopSpeech("new read")
     const myGen = ++this.gen
     this.panelState.clear()
+    this.originalText = null
+    this.simplifiedText = null
+    this.textMode = "original"
     const t0 = getTime()
     const report: ReadReport = {source, decision: null, panelText: "", rawReply: "", error: "", ms: 0}
     this.lastReport = report
@@ -361,6 +401,94 @@ export class GlowReader extends BaseScriptComponent {
     return report
   }
 
+  /**
+   * "Say it simpler": plain-language version of the last text read. NumberGuard must find every number, dose,
+   * date, amount and unit unchanged (core/Simplify.ts); if not, the original is read again instead.
+   */
+  async simplify(): Promise<void> {
+    if (this.busy) return
+    const original = this.originalText
+    if (original === null) {
+      print("[Glow] simplify: nothing has been read yet")
+      this.showMessage(MSG_NOTHING)
+      return
+    }
+    const wasOpen = this.panelState.visible && this.panelKind === "text"
+    if (this.simplifiedText !== null) {
+      this.showText(this.simplifiedText, "simplified", wasOpen) // already checked: no second model call
+      return
+    }
+    const token = this.readToken()
+    if (!token) {
+      this.showMessage(MSG_NO_TOKEN)
+      return
+    }
+    if (!global.deviceInfoSystem.isInternetAvailable()) {
+      this.showMessage(MSG_OFFLINE)
+      return
+    }
+    this.busy = true
+    this.stopSpeech("simplify")
+    const myGen = this.gen
+    if (!wasOpen) this.showMessage(MSG_SIMPLIFYING)
+    let raw: string
+    try {
+      raw = await this.withTimeout(this.askSimplify(original, token), "simplify")
+    } catch (e) {
+      if (myGen !== this.gen) return
+      this.busy = false
+      print("[Glow] simplify failed: " + e)
+      this.showMessage(MSG_ERROR) // the original is still kept: "original" (key O) brings it back
+      return
+    }
+    if (myGen !== this.gen) return // hidden, new read or "original" while it was on its way
+    this.busy = false
+    const outcome = decideSimplify(original, raw)
+    if (outcome.kind === "simplified") {
+      this.simplifiedText = outcome.text
+      print("[Glow] simplified: every number kept (" + outcome.text.length + " chars)")
+      this.showText(outcome.text, "simplified", wasOpen)
+    } else {
+      // Safety rule 2: a rewrite that lost or changed a number is never shown or spoken.
+      print("[Glow] simplify rejected (" + outcome.reason + ": " + outcome.detail + "); reading the original")
+      this.showText(original, "original", wasOpen)
+    }
+  }
+
+  /** "Original": back to the verbatim text (shown and read again). */
+  original(): void {
+    const original = this.originalText
+    if (original === null) {
+      print("[Glow] original: nothing has been read yet")
+      this.showMessage(MSG_NOTHING)
+      return
+    }
+    if (this.busy) {
+      this.gen++ // cancel a simplify that is still on its way
+      this.busy = false
+    }
+    this.stopSpeech("original")
+    this.showText(original, "original", this.panelState.visible && this.panelKind === "text")
+  }
+
+  /** Put a text on the panel (opened only if it already was, or showPanelOnRead) and read it aloud. */
+  private showText(text: string, mode: "original" | "simplified", open: boolean): void {
+    this.textMode = mode
+    if (mode === "simplified") {
+      if (this.session.canSend("SIMPLIFY")) this.session.send("SIMPLIFY")
+    } else if (this.session.state === "simplified" && this.session.canSend("ORIGINAL")) {
+      this.session.send("ORIGINAL")
+    }
+    let pages = paginate(text, this.maxCharsPerLine, MAX_LINES)
+    if (pages.length === 0) pages = [""]
+    const visible = open || this.showPanelOnRead
+    this.panelKind = "text"
+    this.panelState.setPages(pages, visible)
+    this.render()
+    const plan = mode === "simplified" ? planSimplifiedSpeech(text) : planTextSpeech(text)
+    if (plan) this.speak(plan, !visible)
+  }
+
   // ---- internals ----
 
   private finish(
@@ -387,6 +515,7 @@ export class GlowReader extends BaseScriptComponent {
     // Audio first: read text is spoken and kept off the panel until asked for (P), unless showPanelOnRead.
     // Messages (can't read, errors) always show: they are the only feedback for them.
     this.panelKind = isRead ? "text" : "status"
+    if (decision && decision.action === "read") this.originalText = decision.text
     this.panelState.setPages(pages, !isRead || this.showPanelOnRead)
     this.render()
     if (plan) this.speak(plan, isRead && !this.showPanelOnRead)
@@ -468,6 +597,25 @@ export class GlowReader extends BaseScriptComponent {
   private applyToken(token: string): boolean {
     ;(RemoteServiceGatewayCredentials as any).openAIToken = token
     return RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.OpenAI) === token
+  }
+
+  private askSimplify(original: string, token: string): Promise<string> {
+    if (!this.applyToken(token)) return Promise.reject("OpenAI token did not reach Remote Service Gateway")
+    const p = simplifyPrompt(original)
+    return OpenAI.chatCompletions({
+      model: VISION_MODEL,
+      temperature: 0,
+      max_tokens: 1200,
+      messages: [
+        {role: "system", content: p.system},
+        {role: "user", content: p.user},
+      ],
+    }).then((resp: any) => {
+      const msg = resp && resp.choices && resp.choices[0] && resp.choices[0].message
+      const content = msg ? msg.content : null
+      if (typeof content !== "string" || content.trim() === "") throw "empty reply"
+      return content
+    })
   }
 
   private askVision(jpegBase64: string, token: string): Promise<string> {
@@ -571,6 +719,8 @@ export class GlowReader extends BaseScriptComponent {
     this.panelText = this.makeText(cam, "GlowPanel", mainX, -this.panelDown, 36, -15, [1, 1, 1])
     // Word bar: the word being spoken, large, in the soft glow color, just under the main text.
     this.wordBar = this.makeText(cam, "GlowWordBar", mainX, -this.panelDown - 16, 60, -5, hexToRgb01(HIGHLIGHT_HEX))
+    // "SIMPLIFIED" label, just above the main text, shown on every page while simplified text is on screen.
+    this.labelText = this.makeText(cam, "GlowLabel", mainX, -this.panelDown + 3.5, 30, -3, hexToRgb01(HIGHLIGHT_HEX))
   }
 
   /**
@@ -607,7 +757,7 @@ export class GlowReader extends BaseScriptComponent {
   /** Index (in the whole text) of the word being spoken now, or -1. */
   private currentWord(): number {
     if (!this.speaking || !this.audio || this.wordTimings.length === 0) return -1
-    return wordIndexAt(this.wordTimings, this.audio.position * 1000)
+    return wordAt(this.wordTimings, this.audio.position * 1000)
   }
 
   /**
@@ -636,6 +786,7 @@ export class GlowReader extends BaseScriptComponent {
     }
     const timed = word >= 0 ? this.wordTimings[word] : undefined
     if (this.wordBar) this.wordBar.text = timed ? timed.word : ""
+    if (this.labelText) this.labelText.text = this.panelLabel
   }
 
   /** Every frame: auto-hide 5 s after the last action (not while busy), and follow the audio word by word. */
@@ -693,6 +844,8 @@ function keyName(key: number): string {
   names[Keys.S] = "S"
   names[Keys.P] = "P"
   names[Keys.B] = "B"
+  names[Keys.Y] = "Y"
+  names[Keys.O] = "O"
   return names[key] || "other(" + key + ")"
 }
 

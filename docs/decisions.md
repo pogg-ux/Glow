@@ -77,3 +77,17 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - Code: `lens-new/Glow/Assets/Glow/GlowRecordingBackdrop.ts`, one key line in `GlowReader.ts`.
 
 **Recording mode, first Preview test (2026-12-02):** the Logger showed key B reached its handler and logged "recording backdrop ON", but nothing visible changed. The first version drew the black box around a font-size-1 space, and background margins scale with the font size, so the box was tiny. Now: font size 48, 400-unit margins, the box 30 cm behind the text (render order -1000 as before). A failure in the backdrop is caught and logged, so it can never break the other keys. Each key press now logs `[Glow] key X` so a missing key shows up in the Logger. Still not confirmed in a recording; whether the grid floor is drawn by the scene camera is still unknown.
+
+## "Say it simpler" (C3 / C4)
+
+*Decided 2026-12-02.*
+
+- **Commands:** `SIMPLIFY` (key **Y**, voice "say it simpler" / "simplify") and `ORIGINAL` (key **O**, voice "original"). Both go through `runCommand()` like every other input.
+- **What it works on:** the last text that passed the confidence gate. `hide` (H) forgets it, so nothing of what was read stays in memory after that. An auto-hide keeps it.
+- **Numbers are sacred:** the model's rewrite goes through NumberGuard (`checkNumbers`). If any number, dose, date, amount, unit, frequency or negative is dropped, changed, added or reordered, or the reply is empty, the rewrite is thrown away and the **original is read again** (shown and spoken, no label). The log says why, with counts only, never the numbers.
+- **Labeled and announced:** while simplified text is on screen a **SIMPLIFIED** label (soft glow color) sits above the text on every page, and the audio starts with "Simplified:". The word highlight skips the spoken "Simplified:" (timing includes it, the panel does not show it).
+- **Original is one key away:** O shows and reads the verbatim text again. Asking again for simpler uses the checked text already kept, with no second model call.
+- **Panel:** like a read, simplified text is spoken and the panel stays closed unless it was already open (or `showPanelOnRead`). While waiting for the model, "Simplifying..." shows when the panel was closed.
+- **Model call:** same `gpt-4.1` and Remote Service Gateway token as the read, with the existing `simplifyPrompt`, 25 s timeout.
+- **Code:** `src/core/Simplify.ts` (decision, tested), `src/core/ReadAloud.ts` (spoken prefix, timing), `GlowReader.ts` (`simplify()`, `original()`, `showText()`). Tests: `tests/Simplify.test.ts`.
+- **Not verified:** no real model reply has been through it yet. NumberGuard is strict on purpose, so a real rewrite may be rejected more often than expected; that falls back to the original, which is the safe direction. No LEAF scenarios were added for C3/C4 (they would need to be added to the Lens Studio scene).
