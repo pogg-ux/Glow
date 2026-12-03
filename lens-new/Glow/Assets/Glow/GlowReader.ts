@@ -35,6 +35,7 @@ import {MAX_LINES, paginate} from "./Core/PanelPager"
 import {PanelState} from "./Core/PanelState"
 import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
+import {GlowGestures} from "./GlowGestures"
 import {planSpeech, timingsFor} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
 import {wordIndexAt} from "./Core/WordTimer"
@@ -148,6 +149,7 @@ export class GlowReader extends BaseScriptComponent {
   /** What the panel is showing: a status message, or the read text. */
   private panelKind: "status" | "text" = "status"
   private wordBar: Text | null = null
+  private gestures: GlowGestures | null = null
   /** Last logical panel text pushed to panelLog (highlight changes are not logged). */
   private lastShown = ""
   /** Last highlighted word index, so the panel is redrawn only when the word changes. */
@@ -172,9 +174,13 @@ export class GlowReader extends BaseScriptComponent {
     this.panelState = new PanelState(() => getTime() * 1000, this.hideAfterSec * 1000)
     this.buildPanel()
     this.showMessage(MSG_LISTENING)
+    // Hand gestures (right pinch hold = READ, left pinch = TOGGLE_PANEL, grab = STOP) feed the same runCommand.
+    this.gestures = new GlowGestures((c) => this.runCommand(c), () => getTime() * 1000)
+    this.gestures.start()
     this.createEvent("OnStartEvent").bind(() => this.startListening())
     this.createEvent("UpdateEvent").bind(() => this.onUpdate())
-    // Keys stand in for gestures and voice in the Preview. Every input calls the same runCommand().
+    // Keys stand in for gestures and voice in the Preview: 1 = pinch-and-hold (READ), P = left pinch
+    // (TOGGLE_PANEL), S = grab (STOP). Every input calls the same runCommand().
     this.createEvent("KeyPressEvent").bind((e: KeyPressEvent) => {
       if (e.key === Keys.One) {
         this.activeTestImage = 1
@@ -618,6 +624,7 @@ export class GlowReader extends BaseScriptComponent {
 
   /** Every frame: auto-hide 5 s after the last action (not while busy), and follow the audio word by word. */
   private onUpdate(): void {
+    if (this.gestures) this.gestures.tick()
     const busy = this.busy || this.speechPending || this.speaking
     if (this.panelState.tick(busy)) {
       this.render()

@@ -62,3 +62,10 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Two text boxes.** Status messages ("Reading...", can't-read, errors, start hint) stay at `panelRight` (6 cm). The main read text sits `mainTextShiftLeft` cm further left (default 10.5, tuned in Preview; 3 cm moved it about one Preview grid line, so one line is about 3 cm). Each box has its own position, so moving one never moves the other.
 - **Not verified:** "about 3 grid squares" was converted to 3 cm, which moved the text about one grid line, so it was tuned in the Preview inspector to 10.5 cm, now the default. The Preview ground-grid cell size is not in any file or doc I could read. If the squares are bigger, raise `mainTextShiftLeft` in the inspector.
 - **Highlight color:** the Lens Studio docs only confirm `<b>` and `<i>` in rich text; there is no documented color tag. So the page keeps **bold** for the spoken word. The word bar uses the soft warm glow color `#FFD27A` (`HIGHLIGHT_HEX` in `src/core/PanelHighlight.ts`).
+
+**Gesture adapter (Step 4, 2026-12-02):** Gesture adapter written to the Snap GestureModule API, not yet verified on hardware. Keys stand in for gestures in Preview: 1 = pinch-and-hold (read), P = left pinch (panel), S = grab (stop).
+- Right pinch held 500 ms = READ, left pinch = TOGGLE_PANEL, grab (either hand) = STOP. The same command twice within 300 ms is ignored.
+- Uses the filtered pinch down/up events and grab begin, both hands. Palm tap is not used (Snap is deprecating it for lenses).
+- In Preview the module may not load or fire: setup is in a try/catch and logs "GestureModule unavailable in Preview" once.
+- Key 1 reads at once (no 500 ms hold), so it does not exercise the hold timer in Preview. The hold, debounce and event wiring are covered by `tests/GestureRouter.test.ts` and `tests/GestureWiring.test.ts` with a fake module.
+- Code: `src/core/GestureWiring.ts` (event hookup, tested), `lens-new/Glow/Assets/Glow/GlowGestures.ts` (thin adapter), `GlowReader.ts` (calls `runCommand`, ticks the router each frame).
