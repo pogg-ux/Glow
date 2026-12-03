@@ -108,6 +108,12 @@ export class GlowReader extends BaseScriptComponent {
   /** Which test image "read this" sends while the switch is on (1 or 2). */
   activeTestImage: number = 1
 
+  /**
+   * LEAF only: when not null, "say it simpler" uses this text as the model's reply instead of calling the
+   * model, so a scenario can force a good or a bad rewrite. Not an @input: always null in normal use.
+   */
+  testSimplifyReply: string | null = null
+
   @input
   @hint("Panel distance in front of the camera, cm.")
   panelDistance: number = 60
@@ -433,7 +439,10 @@ export class GlowReader extends BaseScriptComponent {
     if (!wasOpen) this.showMessage(MSG_SIMPLIFYING)
     let raw: string
     try {
-      raw = await this.withTimeout(this.askSimplify(original, token), "simplify")
+      raw =
+        this.testSimplifyReply !== null
+          ? this.testSimplifyReply
+          : await this.withTimeout(this.askSimplify(original, token), "simplify")
     } catch (e) {
       if (myGen !== this.gen) return
       this.busy = false

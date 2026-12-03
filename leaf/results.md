@@ -9,8 +9,9 @@ Props: `docs/props/` only. That folder is the single source for printing and for
 |---|-----------|-------------|------------|----------------|---------------|
 | 1 | Read verbatim (panel text only; TTS + highlight not built yet) | `glow-c1-read-verbatim` | `docs/props/med-label.png` | **PASS** 2026-12-02 06:52 | **NOT RUN** |
 | 2 | No-guess gate | `glow-c2-no-guess` | `docs/props/med-label-BLURRY.png` | **PASS** 2026-12-02 06:52 | **NOT RUN** |
-| 3 | Say it simpler | — | — | not built | — |
-| 4 | Numbers preserved | — | — | not built | — |
+| 3a | Say it simpler: succeeds | `glow-c3-simplify-succeeds` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
+| 3b | Say it simpler: NumberGuard rejects | `glow-c3-numberguard-rejects` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
+| 4 | Numbers preserved | `glow-c4-numbers-kept` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
 | 5 | Word help | — | — | not built | — |
 | 6 | Form helper | — | — | not built | — |
 
@@ -83,6 +84,70 @@ Lens Studio log:
 **Model raw reply:** not captured. See the note under C1.
 
 ### LEAF `glow-c2-no-guess`: NOT RUN
+
+```
+(not run yet)
+```
+
+---
+
+## C3 / C4 — Say it simpler, NumberGuard, numbers kept
+
+Written 2026-12-03. **None of the three scenarios has run in the Preview yet.** Everything below marked "checked" was checked by unit tests (`npm test`, 337 passing, including `tests/LeafSimplify.test.ts`), not by LEAF.
+
+Setup is the same as C1. All three read `Props/med-label.png` through the real vision call, so they need the OpenAI token and internet. C3a and C3b do not call the model for the rewrite: they set `GlowReader.testSimplifyReply` to a canned reply (`MED_LABEL_SIMPLIFIED` or `MED_LABEL_BAD_REWRITE` in `leaf/scenarios/GlowProps.ts`), so a good and a bad rewrite can be forced. C4 uses the real model for the rewrite. `testSimplifyReply` is not an inspector input and is `null` in normal use; the scenarios reset it when they finish.
+
+How to run: LEAF panel in the Preview, pick the scenario id, run. Copy the `[Glow C3]`, `[Glow C3 reject]` or `[Glow C4]` lines from the log into the section below.
+
+### C3a `glow-c3-simplify-succeeds`: NOT RUN
+
+**Pass condition:**
+- The simplified text is on the panel and the SIMPLIFIED label shows.
+- The text sent to speech is "Simplified:" + the simplified text.
+- Saying "original" brings back the verbatim text, the label goes away, and the original audio text is sent again.
+
+Checked by unit test: the canned good rewrite passes NumberGuard against `docs/props/med-label.txt`.
+
+**Manual check needed from Philip (Preview, with sound on):**
+1. Press 1, wait for the label to be read. Press P to open the panel.
+2. Press Y. You should hear "Simplified:" and then the plain-language text, and see SIMPLIFIED above it.
+3. Press O. The label goes away and you hear the original again.
+
+```
+(not run yet)
+```
+
+### C3b `glow-c3-numberguard-rejects`: NOT RUN
+
+**Pass condition:**
+- The bad rewrite (twice daily became once daily) is never shown or spoken.
+- The audio text is "I couldn't simplify that safely. Here is the original." followed by the original.
+- The panel shows only the original: no SIMPLIFIED label, and the notice is never on the panel.
+- The highlight skips the notice: no word is highlighted until the first word of the original ("DEMO").
+
+Checked by unit test: the canned bad rewrite is rejected with reason `numbers`, and `timingsFor` + `wordAt` give no highlight during the notice and start on the first original word.
+
+**Manual check needed from Philip (Preview, with sound on).** The real model will not make this slip on purpose, so only the scenario can force it:
+1. Run the scenario in the LEAF panel.
+2. Listen for the notice and then the label. Open the panel (P) while it plays: the bold word should start on "DEMO", not during the notice.
+3. Confirm the panel never shows SIMPLIFIED or the notice text.
+
+The scenario also checks the live word timings if the audio is back in time. If it prints "live timings not available yet", only the pure timing check ran, so do step 2 by eye.
+
+```
+(not run yet)
+```
+
+### C4 `glow-c4-numbers-kept`: NOT RUN
+
+**Pass condition:**
+- The real model's rewrite is accepted (SIMPLIFIED shows).
+- NumberGuard's ordered list of numbers, units, dates, phone numbers, frequencies and negatives is the same for the original and the simplified text.
+- "250 mg", "twice daily", "10 days", "24 hours", "20 tablets" and "12/7/2026" are each still there.
+
+Checked by unit test: a good rewrite of the label has the same ordered numbers as the label, and each phrase above is in the label's list.
+
+**Can fail for a safe reason:** if the model drops or changes a number, GlowReader reads the original instead, and the scenario fails on "panel is on the simplified text". That is the correct safe behavior, but C4 is not met by that run. Rerun, and record each attempt here.
 
 ```
 (not run yet)
