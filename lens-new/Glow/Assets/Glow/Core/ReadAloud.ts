@@ -11,7 +11,7 @@
 
 import { CANT_READ_MESSAGE } from "./ConfidenceGate";
 import type { GateDecision } from "./ConfidenceGate";
-import { SIMPLIFIED_SPOKEN_PREFIX } from "./Simplify";
+import { SIMPLIFIED_SPOKEN_PREFIX, SIMPLIFY_REJECTED_SPOKEN_PREFIX } from "./Simplify";
 import { buildSpeech } from "./SpeechText";
 import { computeWordTimings, splitWords, wordIndexAt } from "./WordTimer";
 import type { WordTiming } from "./WordTimer";
@@ -46,6 +46,11 @@ export function planTextSpeech(text: string, prefix: string = ""): SpeakPlan | n
     isCantRead: false,
     prefix,
   };
+}
+
+/** The original, read again because a rewrite was rejected: says so first. */
+export function planRejectedSimplifySpeech(originalText: string): SpeakPlan | null {
+  return planTextSpeech(originalText, SIMPLIFY_REJECTED_SPOKEN_PREFIX);
 }
 
 /** A guarded simplification: spoken with "Simplified:" first. */

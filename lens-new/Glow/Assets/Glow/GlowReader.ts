@@ -42,7 +42,7 @@ import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings
 import {GlowCommand} from "./Core/GlowCommands"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
-import {planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
+import {planRejectedSimplifySpeech, planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
 import type {WordTiming} from "./Core/WordTimer"
 
@@ -451,7 +451,7 @@ export class GlowReader extends BaseScriptComponent {
     } else {
       // Safety rule 2: a rewrite that lost or changed a number is never shown or spoken.
       print("[Glow] simplify rejected (" + outcome.reason + ": " + outcome.detail + "); reading the original")
-      this.showText(original, "original", wasOpen)
+      this.showText(original, "original", wasOpen, true)
     }
   }
 
@@ -472,7 +472,7 @@ export class GlowReader extends BaseScriptComponent {
   }
 
   /** Put a text on the panel (opened only if it already was, or showPanelOnRead) and read it aloud. */
-  private showText(text: string, mode: "original" | "simplified", open: boolean): void {
+  private showText(text: string, mode: "original" | "simplified", open: boolean, rejected: boolean = false): void {
     this.textMode = mode
     if (mode === "simplified") {
       if (this.session.canSend("SIMPLIFY")) this.session.send("SIMPLIFY")
@@ -485,7 +485,9 @@ export class GlowReader extends BaseScriptComponent {
     this.panelKind = "text"
     this.panelState.setPages(pages, visible)
     this.render()
-    const plan = mode === "simplified" ? planSimplifiedSpeech(text) : planTextSpeech(text)
+    // After a rejected rewrite the audio says so first, then reads the original (the panel shows only the original).
+    const plan =
+      mode === "simplified" ? planSimplifiedSpeech(text) : rejected ? planRejectedSimplifySpeech(text) : planTextSpeech(text)
     if (plan) this.speak(plan, !visible)
   }
 

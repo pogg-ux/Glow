@@ -16,6 +16,9 @@ export const SIMPLIFIED_LABEL = "SIMPLIFIED";
 /** Spoken before the simplified text. */
 export const SIMPLIFIED_SPOKEN_PREFIX = "Simplified:";
 
+/** Spoken before the original when a rewrite was rejected, so the listener knows why they hear the original. */
+export const SIMPLIFY_REJECTED_SPOKEN_PREFIX = "I couldn't simplify that safely. Here is the original.";
+
 export type SimplifyRejectReason = "empty" | "numbers";
 
 export type SimplifyOutcome =

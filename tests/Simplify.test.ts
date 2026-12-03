@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleanSimplifyReply, decideSimplify, SIMPLIFIED_LABEL, SIMPLIFIED_SPOKEN_PREFIX } from "../src/core/Simplify";
+import { cleanSimplifyReply, decideSimplify, SIMPLIFIED_LABEL, SIMPLIFIED_SPOKEN_PREFIX, SIMPLIFY_REJECTED_SPOKEN_PREFIX } from "../src/core/Simplify";
 import { GlowCommand } from "../src/core/GlowCommands";
-import { planSimplifiedSpeech, planTextSpeech, timingsFor, wordAt } from "../src/core/ReadAloud";
+import { planRejectedSimplifySpeech, planSimplifiedSpeech, planTextSpeech, timingsFor, wordAt } from "../src/core/ReadAloud";
 import { simplifyPrompt } from "../src/core/Prompts";
 
 const label = readFileSync(new URL("../docs/props/med-label.txt", import.meta.url), "utf8").trim();
@@ -123,6 +123,25 @@ describe("labels and spoken prefix", () => {
     const p = planTextSpeech(label)!;
     expect(p.speech.startsWith("Simplified")).toBe(false);
     expect(p.prefix).toBe("");
+  });
+});
+
+describe("rejected rewrite: the original is read, with a spoken notice", () => {
+  it("says it could not simplify safely, then reads the original verbatim", () => {
+    const p = planRejectedSimplifySpeech("Take 1 tablet daily.")!;
+    expect(p.speech.startsWith(SIMPLIFY_REJECTED_SPOKEN_PREFIX + " ")).toBe(true);
+    expect(p.speech).toContain("Take 1 tablet daily.");
+    expect(p.displayText).toBe("Take 1 tablet daily.");
+    expect(p.speech).not.toMatch(/^Simplified/);
+  });
+
+  it("the highlight skips the notice and still ends on the last word", () => {
+    const p = planRejectedSimplifySpeech("Take 1 tablet daily.")!;
+    const t = timingsFor(p, 8000);
+    expect(t.map((x) => x.word)).toEqual(["Take", "1", "tablet", "daily."]);
+    expect(t[0]!.startMs).toBeGreaterThan(1000);
+    expect(t[3]!.endMs).toBe(8000);
+    expect(wordAt(t, 500)).toBe(-1);
   });
 });
 
