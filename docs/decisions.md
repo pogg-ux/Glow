@@ -59,6 +59,6 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - Code: `src/core/PanelState.ts`, `src/core/PanelHighlight.ts`, `GlowReader.ts`. Tests: `tests/PanelState.test.ts`, `tests/PanelHighlight.test.ts`.
 
 **Panel placement and highlight color (decided 2026-12-02, Preview check 2):**
-- **Two text boxes.** Status messages ("Reading...", can't-read, errors, start hint) stay at `panelRight` (6 cm). The main read text sits `mainTextShiftLeft` cm further left (default 3). Each box has its own position, so moving one never moves the other.
-- **Not verified:** "about 3 grid squares" was converted to 3 cm. The Preview ground-grid cell size is not in any file or doc I could read. If the squares are bigger, raise `mainTextShiftLeft` in the inspector.
+- **Two text boxes.** Status messages ("Reading...", can't-read, errors, start hint) stay at `panelRight` (6 cm). The main read text sits `mainTextShiftLeft` cm further left (default 9; 3 cm moved it about one Preview grid line, so one line is about 3 cm). Each box has its own position, so moving one never moves the other.
+- **Not verified:** "about 3 grid squares" was converted to 3 cm, which moved the text about one grid line, so the default is now 9 cm (one line is about 3 cm). The Preview ground-grid cell size is not in any file or doc I could read. If the squares are bigger, raise `mainTextShiftLeft` in the inspector.
 - **Highlight color:** the Lens Studio docs only confirm `<b>` and `<i>` in rich text; there is no documented color tag. So the page keeps **bold** for the spoken word. The word bar uses the soft warm glow color `#FFD27A` (`HIGHLIGHT_HEX` in `src/core/PanelHighlight.ts`).
