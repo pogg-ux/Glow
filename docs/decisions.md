@@ -30,3 +30,19 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - LEAF `glow-c1-read-verbatim` checks that every page has at most 6 lines, that the pages together equal the label, and that "next" and "hide" work.
 
 **Not yet verified:** the angles above are calculated, not measured on glasses. The project only has the Lens Studio Preview (brief section 10).
+
+---
+
+## Audio first, panel on request, gestures
+
+*Decided 2026-12-02.*
+
+1. **Default output is audio.** Glow reads the text aloud. The panel is hidden by default.
+2. **The panel appears only on request** (gesture, key or voice). The panel rules above still apply: below eye line, right of center, text only, max 6 lines per page, auto-hide 5 s, center of view open.
+3. **Discreet hand gestures** are an input path for people in public. The audience is now low literacy, low vision and dyslexia.
+
+**Commands:** `READ`, `TOGGLE_PANEL`, `NEXT_PAGE`, `HIDE_PANEL`, `STOP`. Keys, gestures and voice all call the same handlers.
+
+**Gestures:** right pinch held 500 ms = READ (a shorter pinch does nothing). Left pinch = TOGGLE_PANEL. Grab (either hand) = STOP. The same command twice within 300 ms is ignored.
+
+**Where in the code:** `src/core/GlowCommands.ts` and `src/core/GestureRouter.ts`, tested in `tests/GestureRouter.test.ts`. The router takes a clock function, so tests use no real timers.
