@@ -321,7 +321,7 @@ export class GlowReader extends BaseScriptComponent {
         if (myGen !== this.speakGen) return // stopped, hidden or replaced while it was on its way
         if (!this.audio) this.audio = this.getSceneObject().createComponent("Component.AudioComponent") as AudioComponent
         this.audio.audioTrack = track
-        this.wordTimings = timingsFor(plan, Math.round(track.duration * 1000))
+        this.wordTimings = timingsFor(plan, Math.round(this.audio.duration * 1000))
         this.speaking = true
         this.audio.setOnFinish(() => {
           if (myGen !== this.speakGen) return
@@ -330,7 +330,7 @@ export class GlowReader extends BaseScriptComponent {
           if (endsSession) this.endSession()
         })
         this.audio.play(1)
-        print("[Glow] speaking " + plan.speech.length + " chars, " + Math.round(track.duration * 10) / 10 + " s")
+        print("[Glow] speaking " + plan.speech.length + " chars, " + Math.round(this.audio.duration * 10) / 10 + " s")
       },
       (e: any) => {
         if (myGen !== this.speakGen) return
