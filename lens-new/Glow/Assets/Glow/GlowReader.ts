@@ -4,7 +4,11 @@
 //
 // Owns: listening for "read this", the single capture, the vision request, the panel.
 // Uses the tested core in ./Core (copied from src/core by `npm run sync-core`; never edit the copies).
-// Not yet: TTS, word highlight, simplify, word help (later steps).
+// Audio first: after the gate says "read", the text is spoken (OpenAI text-to-speech through Remote Service
+// Gateway, same token as the vision call). A reject speaks only the fixed can't-read message. "stop" / hide
+// silence the audio at once. The read text stays OFF the panel unless showPanelOnRead is on (a later step adds
+// the panel toggle). Status and error messages still use the panel.
+// Not yet: word highlight, panel toggle, simplify, word help (later steps).
 //
 // Test image switch: when `useTestImage` is on, "read this" sends a prop texture (imported from
 // docs/props/) instead of the live camera frame: `testImage` when activeTestImage is 1, `testImage2` when 2.
@@ -27,12 +31,17 @@ import {gate, CANT_READ_MESSAGE} from "./Core/ConfidenceGate"
 import type {GateDecision} from "./Core/ConfidenceGate"
 import {SessionState} from "./Core/SessionState"
 import {MAX_LINES, estimateSpeechSeconds, paginate} from "./Core/PanelPager"
+import {planSpeech, timingsFor} from "./Core/ReadAloud"
+import type {SpeakPlan} from "./Core/ReadAloud"
+import type {WordTiming} from "./Core/WordTimer"
 
 const VISION_MODEL = "gpt-4.1"
+const TTS_MODEL = "gpt-4o-mini-tts"
 const TIMEOUT_SEC = 25
 const READ_THIS = /\bread (this|that|it)\b/i
 const HIDE = /\bhide\b/i
 const NEXT = /\bnext\b/i
+const STOP = /\bstop\b/i
 
 export const MSG_LISTENING = "Say \"Read this.\""
 export const MSG_READING = "Reading..."
@@ -68,6 +77,18 @@ export class GlowReader extends BaseScriptComponent {
   @hint("Test image 2 (key 2), e.g. Props/med-label-BLURRY.png.")
   testImage2: Texture
 
+  @input
+  @hint("Voice for reading aloud (OpenAI TTS voice name, e.g. alloy, nova, sage).")
+  ttsVoice: string = "alloy"
+
+  @input
+  @hint("Speaking speed, 1 = normal. Slower can help low-literacy and dyslexic readers.")
+  ttsSpeed: number = 1
+
+  @input
+  @hint("Off (default): read text is spoken only, panel stays hidden. On: also show the text pages (used by the LEAF C1 scenario).")
+  showPanelOnRead: boolean = false
+
   /** Which test image "read this" sends while the switch is on (1 or 2). */
   activeTestImage: number = 1
 
@@ -98,11 +119,18 @@ export class GlowReader extends BaseScriptComponent {
   lastReport: ReadReport | null = null
   /** Every panel message in order (tests check that nothing was shown before the gate decided). */
   readonly panelLog: string[] = []
-  /** Every string sent to TTS, in order. TTS is not wired yet, so this stays empty for now. */
+  /** Every string sent to TTS, in order (memory only; never logged). */
   readonly spokenLog: string[] = []
 
   private panelText: Text | null = null
   private busy = false
+  private audio: AudioComponent | null = null
+  /** Bumped by every new read, hide and stop; a TTS reply or audio-finish from an older one is ignored. */
+  private speakGen = 0
+  /** Estimated word timing of the audio now playing (the highlight step uses it). */
+  wordTimings: WordTiming[] = []
+  /** True while audio is playing. */
+  speaking = false
   private asr: AsrModule | null = null
   private asrSession = 0
   /** Bumped by every new read and every hide; a timer or reply from an older generation is ignored. */
@@ -127,18 +155,21 @@ export class GlowReader extends BaseScriptComponent {
       } else if (e.key === Keys.R) this.onVoice("read this")
       else if (e.key === Keys.N) this.onVoice("next")
       else if (e.key === Keys.H) this.onVoice("hide")
+      else if (e.key === Keys.S) this.onVoice("stop")
     })
   }
 
   /** Voice entry point (also used by tests): "read this", "next", "hide". */
   onVoice(text: string): void {
     if (HIDE.test(text)) this.hide("voice")
+    else if (STOP.test(text)) this.stopSpeech("voice")
     else if (READ_THIS.test(text)) this.readThis()
     else if (NEXT.test(text)) this.nextPage()
   }
 
   /** "Hide": clear the panel now, cancel paging/auto-hide, and drop any reply still on its way. */
   hide(why: string): void {
+    this.stopSpeech(why)
     this.gen++
     this.busy = false
     this.pages = []
@@ -146,6 +177,22 @@ export class GlowReader extends BaseScriptComponent {
     if (this.session.canSend("HIDE")) this.session.send("HIDE")
     this.show("")
     print("[Glow] panel hidden (" + why + ")")
+  }
+
+  /** "Stop": silence the audio now and drop any speech still on its way. Does not touch the panel. */
+  stopSpeech(why: string): void {
+    this.speakGen++
+    const was = this.speaking
+    this.speaking = false
+    this.wordTimings = []
+    if (this.audio) {
+      try {
+        this.audio.stop(true)
+      } catch (e) {
+        print("[Glow] audio stop failed: " + e)
+      }
+    }
+    if (was) print("[Glow] speech stopped (" + why + ")")
   }
 
   /** "Next": jump to the next page now. */
@@ -177,6 +224,7 @@ export class GlowReader extends BaseScriptComponent {
     if (!this.session.canSend("CAPTURE")) this.session.send("HIDE")
     this.session.send("CAPTURE")
     this.busy = true
+    this.stopSpeech("new read")
     const myGen = ++this.gen
     this.pages = []
     const t0 = getTime()
@@ -248,7 +296,53 @@ export class GlowReader extends BaseScriptComponent {
     )
     this.pages = paginate(panel, this.maxCharsPerLine, MAX_LINES)
     if (this.pages.length === 0) this.pages = [""]
-    this.showPage(0)
+    const plan = planSpeech(decision)
+    if (decision && decision.action === "read" && !this.showPanelOnRead) {
+      // Audio first: the read text is spoken, not shown. The pages are kept for the panel toggle.
+      this.show("")
+    } else {
+      this.showPage(0)
+    }
+    if (plan) this.speak(plan, decision !== null && decision.action === "read" && !this.showPanelOnRead)
+  }
+
+  /** Turn a speech plan into audio through OpenAI TTS (Remote Service Gateway). Silent on any failure. */
+  private speak(plan: SpeakPlan, endsSession: boolean): void {
+    const token = this.readToken()
+    if (!token || !this.applyToken(token)) {
+      print("[Glow] speech skipped: no OpenAI token")
+      if (endsSession) this.endSession()
+      return
+    }
+    const myGen = ++this.speakGen
+    this.spokenLog.push(plan.speech)
+    OpenAI.speech({model: TTS_MODEL, input: plan.speech, voice: this.ttsVoice, speed: this.ttsSpeed}).then(
+      (track: AudioTrackAsset) => {
+        if (myGen !== this.speakGen) return // stopped, hidden or replaced while it was on its way
+        if (!this.audio) this.audio = this.getSceneObject().createComponent("Component.AudioComponent") as AudioComponent
+        this.audio.audioTrack = track
+        this.wordTimings = timingsFor(plan, Math.round(track.duration * 1000))
+        this.speaking = true
+        this.audio.setOnFinish(() => {
+          if (myGen !== this.speakGen) return
+          this.speaking = false
+          this.wordTimings = []
+          if (endsSession) this.endSession()
+        })
+        this.audio.play(1)
+        print("[Glow] speaking " + plan.speech.length + " chars, " + Math.round(track.duration * 10) / 10 + " s")
+      },
+      (e: any) => {
+        if (myGen !== this.speakGen) return
+        print("[Glow] text-to-speech failed: " + e)
+        if (endsSession) this.endSession()
+      }
+    )
+  }
+
+  /** Audio-only reading is over: back to idle. */
+  private endSession(): void {
+    if (this.session.canSend("HIDE")) this.session.send("HIDE")
   }
 
   /** Show one page, then move on when it has been said; after the last page, auto-hide. */
@@ -301,15 +395,19 @@ export class GlowReader extends BaseScriptComponent {
     }
   }
 
-  private askVision(jpegBase64: string, token: string): Promise<string> {
-    // RSG 2.0.0's setApiToken() only handles the Snap token; for OpenAI it silently does nothing and
-    // every call fails with "Parameter value for api-token cannot be empty". So write RSG's private
-    // static directly, at call time (as SpecsTest's SparkyAsk does), so a scene credentials component's
-    // placeholder can't overwrite it. Then confirm it landed instead of failing later at the proxy.
+  /**
+   * RSG 2.0.0's setApiToken() only handles the Snap token; for OpenAI it silently does nothing and
+   * every call fails with "Parameter value for api-token cannot be empty". So write RSG's private
+   * static directly, at call time (as SpecsTest's SparkyAsk does), so a scene credentials component's
+   * placeholder can't overwrite it. Then confirm it landed instead of failing later at the proxy.
+   */
+  private applyToken(token: string): boolean {
     ;(RemoteServiceGatewayCredentials as any).openAIToken = token
-    if (RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.OpenAI) !== token) {
-      return Promise.reject("OpenAI token did not reach Remote Service Gateway")
-    }
+    return RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.OpenAI) === token
+  }
+
+  private askVision(jpegBase64: string, token: string): Promise<string> {
+    if (!this.applyToken(token)) return Promise.reject("OpenAI token did not reach Remote Service Gateway")
     const p = readPrompt()
     return OpenAI.chatCompletions({
       model: VISION_MODEL,

@@ -46,3 +46,5 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 **Gestures:** right pinch held 500 ms = READ (a shorter pinch does nothing). Left pinch = TOGGLE_PANEL. Grab (either hand) = STOP. The same command twice within 300 ms is ignored.
 
 **Where in the code:** `src/core/GlowCommands.ts` and `src/core/GestureRouter.ts`, tested in `tests/GestureRouter.test.ts`. The router takes a clock function, so tests use no real timers.
+
+**Text-to-speech (decided 2026-12-02):** OpenAI TTS (`gpt-4o-mini-tts`) through Remote Service Gateway, same token as the vision call. Snap's `TextToSpeechModule` was passed over: its `synthesize()` and word-info API are marked deprecated, and nothing confirms it works on Spectacles. Word timing is **estimated** (`WordTimer`) from the real audio length. A gate reject speaks only the fixed can't-read message; errors (offline, no token, TTS failure) are silent. "Stop" (voice, or key S) silences audio at once and drops speech still on its way. The read text stays off the panel unless `showPanelOnRead` is on. Code: `src/core/ReadAloud.ts`, `lens-new/Glow/Assets/Glow/GlowReader.ts`.

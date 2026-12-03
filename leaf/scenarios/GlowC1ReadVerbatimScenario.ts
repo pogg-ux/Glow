@@ -24,6 +24,7 @@ export class GlowC1ReadVerbatimScenario extends Scenario {
     expect(!!reader.testImage, "testImage (Props/med-label.png) is assigned").toBe(true)
     reader.useTestImage = true
     reader.activeTestImage = 1
+    reader.showPanelOnRead = true // this scenario checks the text pages, so the panel must show them
     const logStart = reader.panelLog.length
 
     const report = await reader.readThis()
