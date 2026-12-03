@@ -69,3 +69,9 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - In Preview the module may not load or fire: setup is in a try/catch and logs "GestureModule unavailable in Preview" once.
 - Key 1 reads at once (no 500 ms hold), so it does not exercise the hold timer in Preview. The hold, debounce and event wiring are covered by `tests/GestureRouter.test.ts` and `tests/GestureWiring.test.ts` with a fake module.
 - Code: `src/core/GestureWiring.ts` (event hookup, tested), `lens-new/Glow/Assets/Glow/GlowGestures.ts` (thin adapter), `GlowReader.ts` (calls `runCommand`, ticks the router each frame).
+
+**Recording mode (Preview only, 2026-12-02):** key **B** toggles a solid pure-black backdrop behind all Glow text ("Reading...", the panel, the word bar), so the Preview grid floor does not show in a video capture.
+- **Off by default. Never on device:** it only works when `deviceInfoSystem.isEditor()` is true. On a device B does nothing and the backdrop object is never created. (`RecordingMode` in `src/core/RecordingMode.ts`, tested.)
+- **Separate from Glow:** it is its own object under the camera, 3 cm behind the text, at render order -1000 so all other text draws on top. It holds no read, panel, highlight or gesture state and does not touch them. B is not a Glow command.
+- **Not verified:** the box is a Text component's solid black background, made huge (400 cm margins), so no material asset is needed. It has not been checked in a real Preview recording, and I don't know whether the Preview grid floor is drawn by the scene camera at all. If the floor still shows, the grid is probably drawn by the editor and no scene object can hide it.
+- Code: `lens-new/Glow/Assets/Glow/GlowRecordingBackdrop.ts`, one key line in `GlowReader.ts`.
