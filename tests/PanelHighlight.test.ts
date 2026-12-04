@@ -96,3 +96,58 @@ describe("highlight color", () => {
     expect(() => hexToRgb01("#FFD")).toThrow(RangeError);
   });
 });
+
+import { followSpokenPage, pageOfWord } from "../src/core/PanelHighlight";
+
+describe("pageOfWord / followSpokenPage: the panel follows the spoken word", () => {
+  const pages = ["one two three", "four five", "six"]; // words 0-2, 3-4, 5
+
+  it("pageOfWord finds the page of a whole-text word index", () => {
+    expect(pageOfWord(pages, 0)).toBe(0);
+    expect(pageOfWord(pages, 2)).toBe(0);
+    expect(pageOfWord(pages, 3)).toBe(1);
+    expect(pageOfWord(pages, 4)).toBe(1);
+    expect(pageOfWord(pages, 5)).toBe(2);
+  });
+  it("pageOfWord is -1 for no word, past the end, or no pages", () => {
+    expect(pageOfWord(pages, -1)).toBe(-1);
+    expect(pageOfWord(pages, 6)).toBe(-1);
+    expect(pageOfWord([], 0)).toBe(-1);
+  });
+
+  it("the first spoken word shows its page; the same page again changes nothing", () => {
+    expect(followSpokenPage(pages, 0, -1)).toEqual({ page: 0, followed: 0 });
+    expect(followSpokenPage(pages, 1, 0)).toEqual({ page: null, followed: 0 });
+    expect(followSpokenPage(pages, 2, 0)).toEqual({ page: null, followed: 0 });
+  });
+  it("advances when the spoken word moves onto the next page", () => {
+    expect(followSpokenPage(pages, 3, 0)).toEqual({ page: 1, followed: 1 });
+    expect(followSpokenPage(pages, 5, 1)).toEqual({ page: 2, followed: 2 });
+  });
+  it("no word yet (-1) leaves everything alone", () => {
+    expect(followSpokenPage(pages, -1, -1)).toEqual({ page: null, followed: -1 });
+    expect(followSpokenPage(pages, -1, 1)).toEqual({ page: null, followed: 1 });
+  });
+  it("a manual N is not fought: until the speech crosses a page, nothing is returned", () => {
+    // spoken word still on page 0, user already pressed N (panel on page 1): no instruction at all
+    expect(followSpokenPage(pages, 1, 0).page).toBeNull();
+  });
+  it("walking a whole read word by word visits every page once, in order", () => {
+    let followed = -1;
+    const shown: number[] = [];
+    for (let w = 0; w < 6; w++) {
+      const f = followSpokenPage(pages, w, followed);
+      followed = f.followed;
+      if (f.page !== null) shown.push(f.page);
+    }
+    expect(shown).toEqual([0, 1, 2]);
+  });
+  it("works with the real pager and word timings", () => {
+    const text = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ");
+    const real = paginate(text, 32, 6);
+    expect(real.length).toBeGreaterThan(1);
+    const total = real.reduce((n, p) => n + p.split(/\s+/).filter(Boolean).length, 0);
+    expect(total).toBe(60);
+    expect(pageOfWord(real, 59)).toBe(real.length - 1);
+  });
+});

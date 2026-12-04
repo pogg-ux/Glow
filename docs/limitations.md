@@ -28,6 +28,7 @@ What does not work, or is not proven, today. Each entry says which it is.
 ## The word highlight timing is an estimate
 
 - Text-to-speech gives one total audio length, not a time for each word. `WordTimer` splits that length across the words by word length, plus a pause after punctuation. So the highlight can drift from what is actually being said, especially in a long text or around numbers and dates that are spoken differently from how they are printed.
+- The panel follows the spoken word from page to page using the same estimate, so a page can turn a little early or late.
 - The highlight only shows while the panel is open. It is bold on the panel page (not overlaid on the paper) and large in the word bar under the panel. It is skipped on the page when the printed text contains `<` or `>`, or when a very long word is split across lines; the word bar still shows it.
 - The spoken "Simplified:" and "I couldn't simplify that safely..." lead-ins are timed but not highlighted.
 

@@ -169,3 +169,46 @@ describe("PanelState: show (voice \"show text\")", () => {
     expect(panel.visible).toBe(false);
   });
 });
+
+describe("PanelState: goTo (the panel follows the spoken word)", () => {
+  it("shows the page asked for and reports the change", () => {
+    const { panel } = setup();
+    panel.setPages(["one", "two", "three"], true);
+    expect(panel.goTo(2)).toBe(true);
+    expect(panel.index).toBe(2);
+    expect(panel.text).toBe("three");
+    expect(panel.goTo(2)).toBe(false); // already there
+  });
+  it("ignores pages that do not exist", () => {
+    const { panel } = setup();
+    panel.setPages(["one", "two"], true);
+    expect(panel.goTo(-1)).toBe(false);
+    expect(panel.goTo(2)).toBe(false);
+    expect(panel.goTo(0.5)).toBe(false);
+    expect(panel.index).toBe(0);
+  });
+  it("does not open a closed panel", () => {
+    const { panel } = setup();
+    panel.setPages(["one", "two"], false);
+    panel.goTo(1);
+    expect(panel.visible).toBe(false);
+    expect(panel.text).toBe("");
+  });
+  it("counts as an action: it restarts the auto-hide clock", () => {
+    const { panel, advance } = setup(5000);
+    panel.setPages(["one", "two"], true);
+    advance(4000);
+    panel.goTo(1);
+    advance(4000);
+    expect(panel.tick(false)).toBe(false);
+    advance(1000);
+    expect(panel.tick(false)).toBe(true);
+  });
+  it("N still works by hand after a follow", () => {
+    const { panel } = setup();
+    panel.setPages(["one", "two", "three"], true);
+    panel.goTo(1);
+    expect(panel.next()).toBe(true);
+    expect(panel.text).toBe("three");
+  });
+});

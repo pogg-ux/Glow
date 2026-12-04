@@ -38,7 +38,7 @@ import type {GateDecision} from "./Core/ConfidenceGate"
 import {SessionState} from "./Core/SessionState"
 import {MAX_LINES, paginate} from "./Core/PanelPager"
 import {PanelState} from "./Core/PanelState"
-import {HIGHLIGHT_HEX, canMark, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
+import {HIGHLIGHT_HEX, canMark, followSpokenPage, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
 import {matchVoiceCommand} from "./Core/VoiceCommands"
 import {SLOW_WORD_SPEED, decideWordHelp, matchWordQuestion, pickWordForHelp, wordHelpPrompt} from "./Core/WordHelp"
@@ -186,6 +186,8 @@ export class GlowReader extends BaseScriptComponent {
   private lastShown = ""
   /** Last highlighted word index, so the panel is redrawn only when the word changes. */
   private lastWord = -2
+  /** The page of the spoken word last followed (-1 = none yet this speech). The panel follows the spoken word onto a new page. */
+  private followedPage = -1
   private busy = false
   private audio: AudioComponent | null = null
   /** Bumped by every new read, hide and stop; a TTS reply or audio-finish from an older one is ignored. */
@@ -663,6 +665,7 @@ export class GlowReader extends BaseScriptComponent {
         if (!this.audio) this.audio = this.getSceneObject().createComponent("Component.AudioComponent") as AudioComponent
         this.audio.audioTrack = track
         this.wordTimings = timingsFor(plan, Math.round(this.audio.duration * 1000))
+        this.followedPage = -1
         this.speaking = true
         this.audio.setOnFinish(() => {
           if (myGen !== this.speakGen) return
@@ -908,12 +911,20 @@ export class GlowReader extends BaseScriptComponent {
   private render(): void {
     // While word help is spoken and the panel is open, the panel shows the word and its meaning instead of the text.
     const helpOn = this.helpPanel !== null && this.panelState.visible
+    // The page follows the spoken word: when the highlighted word moves onto the next page, show that page.
+    // N still works (it is left alone until the speech crosses onto another page).
+    const spokenNow = this.panelState.visible && !helpOn ? this.currentWord() : -1
+    if (spokenNow >= 0 && pagesMatchTimings(this.panelState.pages, this.wordTimings.length)) {
+      const follow = followSpokenPage(this.panelState.pages, spokenNow, this.followedPage)
+      this.followedPage = follow.followed
+      if (follow.page !== null) this.panelState.goTo(follow.page)
+    }
     const page = helpOn ? (this.helpPanel as string) : this.panelState.text
     if (page !== this.lastShown) {
       this.lastShown = page
       this.panelLog.push(page)
     }
-    const word = this.panelState.visible && !helpOn ? this.currentWord() : -1
+    const word = spokenNow
     this.lastWord = word
     const pages = this.panelState.pages
     const canHighlight =

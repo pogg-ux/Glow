@@ -91,6 +91,14 @@ export class PanelState {
     return true;
   }
 
+  /** Show page `index` (0-based) if it exists and is not already shown. Returns true if the page changed. Does not open a closed panel. */
+  goTo(index: number): boolean {
+    if (!Number.isInteger(index) || index < 0 || index >= this._pages.length || index === this._index) return false;
+    this._index = index;
+    this.touch();
+    return true;
+  }
+
   /** Something happened: restart the 5 s clock. */
   touch(): void {
     this.lastActionAt = this.now();

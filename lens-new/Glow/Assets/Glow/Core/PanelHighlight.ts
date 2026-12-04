@@ -58,6 +58,36 @@ export function pageWithHighlight(pages: readonly string[], pageIndex: number, g
   return markWord(page, local);
 }
 
+/** The page (0-based) that holds word number `globalIndex` of the whole text, or -1 if there is none. */
+export function pageOfWord(pages: readonly string[], globalIndex: number): number {
+  if (globalIndex < 0) return -1;
+  let first = 0;
+  for (let p = 0; p < pages.length; p++) {
+    const count = splitWords(pages[p] ?? "").length;
+    if (globalIndex < first + count) return p;
+    first += count;
+  }
+  return -1;
+}
+
+export interface PageFollow {
+  /** The page to show now, or null to leave the panel where it is. */
+  page: number | null;
+  /** The spoken word's page, to pass back in as `lastFollowed` next time. */
+  followed: number;
+}
+
+/**
+ * The panel follows the spoken word: when the word being spoken is on a different page than the last one we
+ * followed, show that page. Pass lastFollowed = -1 when speech starts. A manual "next" while a page is still
+ * being spoken is left alone until the speech crosses onto another page. No word yet (-1) changes nothing.
+ */
+export function followSpokenPage(pages: readonly string[], globalIndex: number, lastFollowed: number): PageFollow {
+  const wordPage = pageOfWord(pages, globalIndex);
+  if (wordPage < 0 || wordPage === lastFollowed) return { page: null, followed: lastFollowed };
+  return { page: wordPage, followed: wordPage };
+}
+
 /** The soft warm "glow" color of the spoken word (word bar). */
 export const HIGHLIGHT_HEX = "#FFD27A";
 
