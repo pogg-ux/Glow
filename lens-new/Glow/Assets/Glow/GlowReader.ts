@@ -944,9 +944,9 @@ export class GlowReader extends BaseScriptComponent {
     if (this.panelState.visible && this.speaking && this.currentWord() !== this.lastWord) this.render()
   }
 
-  /** Current panel text (for tests). */
+  /** What the panel shows now (for tests): the word and meaning while word help is spoken and the panel is open, else the page. "" when closed. */
   get panel(): string {
-    return this.panelState.text
+    return this.helpPanel !== null && this.panelState.visible ? this.helpPanel : this.panelState.text
   }
 
   // ---- voice ----
