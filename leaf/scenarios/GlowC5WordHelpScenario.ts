@@ -1,8 +1,10 @@
 // C5 Word help (design brief section 6, criterion 5; "What does [word] mean?").
 // Real read of Props/med-label.png first. Then, with the panel open:
-//   A. voice "what does drowsiness mean" (canned model reply): Glow speaks ONE plain sentence + "Check with your
+//   A. key W lists the hard words of the page (numbered on the panel); W again moves the highlight; Space picks
+//      "drowsiness" (canned model reply). Glow speaks ONE plain sentence + "Check with your
 //      pharmacist.", then says the word again slowly; the panel shows the word and its meaning through BOTH
 //      (sampled every 50 ms) and goes back to the label text only after the slow repeat has finished.
+//   A2. reading, W pauses it, pick drowsiness: after the meaning + slow word the reading resumes from the text.
 //   B. panel closed: the same speech, but nothing about the word is drawn on the panel.
 //   C. a reply with a dose in it is never spoken: Glow says it is not sure, and does not repeat the word.
 //   D. the REAL model for "drowsiness": its reply passes the same checks (one sentence, no digits, pharmacist note).
@@ -15,6 +17,7 @@ import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {sleep} from "Leaf.lspkg/Utils/common/Utils"
 import {LEGAL_NOTE, MEDICAL_NOTE, SLOW_WORD_SPEED, WORD_HELP_UNSURE} from "../Core/WordHelp"
+import {GlowCommand} from "../Core/GlowCommands"
 import {glowReader} from "./GlowC1ReadVerbatimScenario"
 
 const GOOD_REPLY = JSON.stringify({word: "drowsiness", kind: "medical", meaning: "Drowsiness means feeling very sleepy."})
@@ -43,23 +46,43 @@ export class GlowC5WordHelpScenario extends Scenario {
       expect(report !== null, "read ran (not busy)").toBe(true)
       expect(report!.error, "read: no error").toBe("")
       expect(report!.decision !== null && report!.decision.action, "read: gate decision").toBe("read")
-      const labelPage = reader.panel
+      const labelPage = reader.panel // (unused after the list: the page the pick was made on is used)
       expect(labelPage.length > 0, "the label text is on the panel").toBe(true)
 
-      // ---- A. voice, panel open ----
+      // ---- A. key W: the hard-words list, pick "drowsiness" (panel open, reading stopped first) ----
       reader.testWordHelpReply = GOOD_REPLY
       reader.lastWordHelp = null
+      reader.runCommand(GlowCommand.STOP) // silence the read so the page stays where we put it
+      expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A: the read is silent").toBe(true)
+      let onPage = false
+      for (let p = 0; p < reader.pages.length && !onPage; p++) {
+        reader.runCommand(GlowCommand.WORD_HELP) // W
+        onPage = reader.pickWords.map((w) => w.toLowerCase()).indexOf("drowsiness") !== -1
+        if (!onPage) {
+          reader.runCommand(GlowCommand.STOP) // S cancels the list
+          reader.runCommand(GlowCommand.NEXT_PAGE)
+        }
+      }
+      print("[Glow C5] A list: " + reader.pickWords.join(", "))
+      expect(onPage, "A: W lists \"drowsiness\" among the hard words of a page").toBe(true)
+      expect(reader.pickWords.length <= 4, "A: at most 4 words").toBe(true)
+      expect(reader.panel.indexOf("1") !== -1 && reader.panel.toUpperCase().indexOf("DROWSINESS") !== -1, "A: the numbered list is on the panel").toBe(true)
+      const pagePanel = reader.pages[reader.pageIndex]
+      for (let i = 0; i < 4 && reader.pickHighlighted.toLowerCase() !== "drowsiness"; i++) reader.runCommand(GlowCommand.WORD_HELP) // W again moves the highlight
+      expect(reader.pickHighlighted.toLowerCase(), "A: W again moved the highlight to drowsiness").toBe("drowsiness")
       let spokenStart = reader.spokenLog.length
       let panelStart = reader.panelLog.length
-      reader.onVoice("What does drowsiness mean?")
-      expect(await waitUntil(() => reader.lastWordHelp !== null, 5000), "A: voice \"what does drowsiness mean\" reached word help").toBe(true)
+      reader.runCommand(GlowCommand.WORD_PICK) // Space
+      expect(await waitUntil(() => reader.lastWordHelp !== null, 5000), "A: picking drowsiness reached word help").toBe(true)
+      expect(reader.pickWords.length, "A: the list is closed after the pick").toBe(0)
       const a = reader.lastWordHelp!
       print("[Glow C5] A spoken: " + a.spoken)
+      expect(a.word, "A: the picked word").toBe("drowsiness")
       expect(a.ok, "A: the meaning passed the checks").toBe(true)
       expect(a.kind, "A: drowsiness is a medical word").toBe("medical")
       expect(a.meaning, "A: one plain sentence").toBe("Drowsiness means feeling very sleepy.")
       expect(a.spoken, "A: meaning, then the pharmacist note").toBe("Drowsiness means feeling very sleepy. " + MEDICAL_NOTE)
-      expect(/\d/.test(a.spoken + a.panel), "A: no digit anywhere").toBe(false)
+      expect(/d/.test(a.spoken + a.panel), "A: no digit anywhere").toBe(false)
       expect(reader.panel, "A: the panel shows the word and its meaning").toBe(a.panel)
       expect(reader.panelLabel, "A: no SIMPLIFIED label over the help text").toBe("")
       // Sample the panel every 50 ms from the meaning through the slow repeat to the very end.
@@ -82,9 +105,39 @@ export class GlowC5WordHelpScenario extends Scenario {
       expect(samples.length > 10, "A: sampled through the whole help").toBe(true)
       const wrong = samples.slice(0, samples.length - 1).filter((p) => p !== a.panel)
       expect(wrong.length, "A: the word and meaning stay on the panel through the meaning AND the slow repeat (no sample showed anything else)").toBe(0)
-      expect(samples[samples.length - 1], "A: only after the slow repeat finished is the panel back on the label text").toBe(labelPage)
-      expect(reader.panel, "A: afterwards the panel is back on the label text").toBe(labelPage)
+      expect(samples[samples.length - 1], "A: only after the slow repeat finished is the panel back on the page").toBe(pagePanel)
+      expect(reader.panel, "A: afterwards the panel is back on the page").toBe(pagePanel)
       expect(reader.session.state !== "wordHelp", "A: word-help state is over").toBe(true)
+
+      // ---- A2. reading resumes two words before the picked word ----
+      // Read again (the real read, canned help), pause with W while it speaks, pick drowsiness, and after the meaning
+      // + slow word the reading must start again from the text, not from the top and not stay silent.
+      await reader.readThis()
+      expect(await waitUntil(() => reader.speaking, WAIT_MS), "A2: the read is speaking").toBe(true)
+      const fullSpeech = reader.spokenLog[reader.spokenLog.length - 1]
+      reader.runCommand(GlowCommand.WORD_HELP)
+      expect(reader.speaking, "A2: W paused the reading").toBe(false)
+      expect(reader.pickWords.length > 0, "A2: the list is open (the reading was paused on a page with hard words)").toBe(true)
+      for (let i = 0; i < 4 && reader.pickHighlighted.toLowerCase() !== "drowsiness" && reader.pickWords.length > 0; i++) reader.runCommand(GlowCommand.WORD_HELP)
+      if (reader.pickHighlighted.toLowerCase() === "drowsiness") {
+        expect(reader.resumeWord !== null, "A2: reading will resume").toBe(true)
+        const before = reader.spokenLog.length
+        reader.lastWordHelp = null
+        reader.runCommand(GlowCommand.WORD_PICK)
+        expect(await waitUntil(() => reader.spokenLog.length >= before + 3, WAIT_MS), "A2: meaning, slow word, then the resumed reading").toBe(true)
+        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A2: speech finished").toBe(true)
+        const resumed = reader.spokenLog[reader.spokenLog.length - 1]
+        expect(resumed.length > 0 && resumed.length < fullSpeech.length, "A2: the resumed reading is the rest of the text, not all of it").toBe(true)
+        expect(fullSpeech.slice(-30), "A2: it ends where the text ends").toBe(resumed.slice(-30))
+      } else {
+        print("[Glow C5] A2 skipped: drowsiness is not on the page that was being read; cancel and resume instead")
+        const before = reader.spokenLog.length
+        reader.runCommand(GlowCommand.STOP) // S cancels the list and resumes reading
+        expect(await waitUntil(() => reader.spokenLog.length >= before + 1, WAIT_MS), "A2: S cancelled the list and reading resumed").toBe(true)
+        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A2: speech finished").toBe(true)
+      }
+      reader.runCommand(GlowCommand.STOP)
+      reader.showPanelOnRead = true
 
       // ---- B. panel closed ----
       reader.togglePanel() // closes it

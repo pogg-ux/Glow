@@ -27,6 +27,10 @@ export interface SpeakPlan {
   isCantRead: boolean;
   /** Spoken before the text but not shown ("Simplified:"); already included in `speech`. "" if none. */
   prefix: string;
+  /** Resumed reading: the first `skipWords` words of the panel text are not spoken (their timings are placeholders). */
+  skipWords?: number;
+  /** Resumed reading: characters of the panel text before the first spoken word. */
+  skipChars?: number;
 }
 
 export function planSpeech(decision: GateDecision | null): SpeakPlan | null {
@@ -48,6 +52,19 @@ export function planTextSpeech(text: string, prefix: string = ""): SpeakPlan | n
   };
 }
 
+/**
+ * Resume reading at word number `fromWord` of the panel text: speaks from there to the end, without the
+ * "Simplified:" prefix. Null when there is nothing to say.
+ */
+export function planResumeSpeech(text: string, fromWord: number): SpeakPlan | null {
+  const words = splitWords(text);
+  if (words.length === 0) return null;
+  const k = Math.min(Math.max(0, Math.floor(fromWord)), words.length - 1);
+  const plan = planTextSpeech(text.slice(words[k]!.charStart));
+  if (plan === null) return null;
+  return k === 0 ? plan : { ...plan, skipWords: k, skipChars: words[k]!.charStart };
+}
+
 /** The original, read again because a rewrite was rejected: says so first. */
 export function planRejectedSimplifySpeech(originalText: string): SpeakPlan | null {
   return planTextSpeech(originalText, SIMPLIFY_REJECTED_SPOKEN_PREFIX);
@@ -61,6 +78,17 @@ export function planSimplifiedSpeech(text: string): SpeakPlan | null {
 /** Estimated per-word timing once the real audio length is known. */
 export function timingsFor(plan: SpeakPlan, audioMs: number): WordTiming[] {
   if (plan.isCantRead || plan.spokenWords === null) return [];
+  const skip = plan.skipWords ?? 0;
+  if (skip > 0) {
+    // Resumed reading: the timings still cover the whole panel text, so the page and the highlight line up.
+    // The skipped words are placeholders at time 0; the spoken words follow, shifted to their real positions.
+    const skipChars = plan.skipChars ?? 0;
+    const lead: WordTiming[] = [];
+    for (let i = 0; i < skip; i++) lead.push({ word: "", index: i, charStart: 0, charEnd: 0, startMs: 0, endMs: 0 });
+    const spoken = computeWordTimings(plan.displayText, audioMs, { spokenWords: plan.spokenWords })
+      .map((t, i) => ({ ...t, index: skip + i, charStart: t.charStart + skipChars, charEnd: t.charEnd + skipChars }));
+    return [...lead, ...spoken];
+  }
   if (!plan.prefix) return computeWordTimings(plan.displayText, audioMs, { spokenWords: plan.spokenWords });
   // The spoken prefix takes audio time but is not on the panel: time it with the text, then drop its words,
   // so the highlight starts on the first shown word only when the prefix has been said.

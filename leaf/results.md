@@ -169,8 +169,8 @@ LEAF `glow-c5-word-help` runs four stages on the real med label read: A voice ro
 
 **Manual check needed from Philip (Preview, sound on):**
 1. Press 1 and let the label be read. Press P to open the panel.
-2. Press **W** while the label is being read: it explains the word being spoken. If nothing is playing it picks the longest word on the label (ZENTROLIX).
-3. Listen: one sentence, then (for a medical word) "Check with your pharmacist.", then the word slowly. The panel should show the word in capitals and the meaning, then go back to the label text.
+2. Press **W** while the label is being read: the reading pauses and a numbered list of up to 4 hard words of that page shows on the panel (the panel opens if closed). Press **W** again to move the ">" highlight, then **Space** to pick it (S cancels and resumes reading). Say a number ("two") to pick by voice.
+3. Listen: one sentence, then (for a medical word) "Check with your pharmacist.", then the word slowly. The panel should show the word in capitals and the meaning, then go back to the label text, and the reading continues from two words before the word you picked. If the page has no hard word, Glow says "No hard words here. Say the word you want."
 4. Say "what does drowsiness mean". If nothing happens, speech recognition is not working in the Preview (see `docs/limitations.md`); use key W.
 
 ```

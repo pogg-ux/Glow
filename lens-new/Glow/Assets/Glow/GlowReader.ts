@@ -39,14 +39,16 @@ import type {GateDecision} from "./Core/ConfidenceGate"
 import {SessionState} from "./Core/SessionState"
 import {MAX_LINES, paginate} from "./Core/PanelPager"
 import {PanelState} from "./Core/PanelState"
-import {HIGHLIGHT_HEX, canMark, followSpokenPage, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
+import {HIGHLIGHT_HEX, canMark, followSpokenPage, hexToRgb01, pageOfWord, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
+import {NO_HARD_WORDS, candidatesOnPage, matchPickNumber, nextSelection, pickListText, resumeIndex} from "./Core/WordPicker"
+import type {Candidate} from "./Core/WordPicker"
 import {GlowCommand} from "./Core/GlowCommands"
 import {matchVoiceCommand} from "./Core/VoiceCommands"
 import {SLOW_WORD_SPEED, matchWordQuestion, pickWordForHelp, resolveWordHelp} from "./Core/WordHelp"
 import type {WordHelpResult} from "./Core/WordHelp"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
-import {planRejectedSimplifySpeech, planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
+import {planRejectedSimplifySpeech, planResumeSpeech, planSimplifiedSpeech, planSpeech, planTextSpeech, timingsFor, wordAt} from "./Core/ReadAloud"
 import type {SpeakPlan} from "./Core/ReadAloud"
 import type {WordTiming} from "./Core/WordTimer"
 
@@ -121,6 +123,10 @@ export class GlowReader extends BaseScriptComponent {
   lastWordHelp: WordHelpResult | null = null
   /** Word + meaning shown while help is spoken, only if the panel is open. null = no help in progress. */
   private helpPanel: string | null = null
+  /** The hard-words list (key W) while it is open: the words, the highlighted one. Null when closed. */
+  private pick: {candidates: Candidate[]; selected: number} | null = null
+  /** Where reading resumes (a word index) after the word help or a cancelled list; null = nothing to resume. */
+  private resumeAt: number | null = null
 
   @input
   @hint("Panel distance in front of the camera, cm.")
@@ -241,7 +247,8 @@ export class GlowReader extends BaseScriptComponent {
       else if (e.key === Keys.P) this.runCommand(GlowCommand.TOGGLE_PANEL)
       else if (e.key === Keys.Y) this.runCommand(GlowCommand.SIMPLIFY)
       else if (e.key === Keys.O) this.runCommand(GlowCommand.ORIGINAL)
-      else if (e.key === Keys.W) this.runCommand(GlowCommand.WORD_HELP) // the word being spoken, else the longest word
+      else if (e.key === Keys.W) this.runCommand(GlowCommand.WORD_HELP) // pause + hard-words list; W again moves the highlight
+      else if (e.key === Keys.Space) this.runCommand(GlowCommand.WORD_PICK) // picks the highlighted word (Lens Studio has no Enter key)
       else if (e.key === Keys.B && this.backdrop) this.toggleBackdrop() // recording aid, not a Glow command
     })
   }
@@ -274,7 +281,8 @@ export class GlowReader extends BaseScriptComponent {
         this.hide("command")
         break
       case GlowCommand.STOP:
-        this.stopSpeech("command")
+        if (this.pick !== null) this.cancelPick()
+        else this.stopSpeech("command")
         break
       case GlowCommand.SIMPLIFY:
         this.simplify()
@@ -283,7 +291,11 @@ export class GlowReader extends BaseScriptComponent {
         this.original()
         break
       case GlowCommand.WORD_HELP:
-        this.wordHelp(arg)
+        if (arg.trim() === "") this.wordKey()
+        else this.wordHelp(arg)
+        break
+      case GlowCommand.WORD_PICK:
+        this.pickSelected()
         break
     }
   }
@@ -293,6 +305,14 @@ export class GlowReader extends BaseScriptComponent {
    * a command counts ("read this", "say it simpler", "original", "stop", "show text", "hide", "next").
    */
   onVoice(text: string): void {
+    if (this.pick !== null) {
+      const n = matchPickNumber(text, this.pick.candidates.length) // "two" picks word 2 while the list is open
+      if (n !== null) {
+        this.pick.selected = n - 1
+        this.pickSelected()
+        return
+      }
+    }
     const command = matchVoiceCommand(text)
     if (command !== null) {
       this.runCommand(command)
@@ -307,6 +327,7 @@ export class GlowReader extends BaseScriptComponent {
     if (stopAudio) this.stopSpeech(why)
     this.gen++
     this.busy = false
+    this.resumeAt = null
     this.panelState.clear()
     this.originalText = null // privacy: nothing of what was read stays after "hide"
     this.simplifiedText = null
@@ -355,6 +376,8 @@ export class GlowReader extends BaseScriptComponent {
       }
     }
     if (was) print("[Glow] speech stopped (" + why + ")")
+    if (why !== "word help" && why !== "pick list") this.resumeAt = null // a stop, a new read or a rewrite: nothing to resume
+    this.pick = null
     this.endHelp()
     this.render() // clears the word highlight
   }
@@ -535,10 +558,12 @@ export class GlowReader extends BaseScriptComponent {
     const token = this.readToken()
     if (canned === null) {
       if (!token) {
+        this.resumeAt = null
         this.showMessage(MSG_NO_TOKEN)
         return null
       }
       if (!global.deviceInfoSystem.isInternetAvailable()) {
+        this.resumeAt = null
         this.showMessage(MSG_OFFLINE)
         return null
       }
@@ -555,6 +580,7 @@ export class GlowReader extends BaseScriptComponent {
     } catch (e) {
       if (myGen !== this.gen) return null
       this.busy = false
+      this.resumeAt = null
       print("[Glow] word help failed: " + e)
       this.endHelp()
       this.showMessage(MSG_ERROR)
@@ -584,7 +610,97 @@ export class GlowReader extends BaseScriptComponent {
     print("[Glow] word help: done, panel back to the text")
     this.endHelp()
     this.render()
+    const from = this.resumeAt
+    this.resumeAt = null
+    if (from !== null && this.resumeReading(from)) return // after the meaning + slow word (or the "not sure" line): back to the text
     if (!this.panelState.visible) this.endSession()
+  }
+
+  /** Say the current text again from word number `from` to the end (no "Simplified:" prefix). False if there is nothing to say. */
+  private resumeReading(from: number): boolean {
+    const text = this.textMode === "simplified" && this.simplifiedText !== null ? this.simplifiedText : this.originalText
+    const plan = text === null ? null : planResumeSpeech(text, from)
+    if (plan === null) return false
+    print("[Glow] reading resumes at word " + (plan.skipWords ?? 0))
+    this.speak(plan, false)
+    return true
+  }
+
+  /** Key W: pause the reading and list up to 4 hard words of the page; W again moves the highlight. */
+  private wordKey(): void {
+    if (this.pick !== null) {
+      this.pick.selected = nextSelection(this.pick.selected, this.pick.candidates.length)
+      this.showPick()
+      return
+    }
+    if (this.busy) return
+    const text = this.textMode === "simplified" && this.simplifiedText !== null ? this.simplifiedText : this.originalText
+    if (text === null || this.panelState.pages.length === 0) {
+      print("[Glow] word list: nothing has been read yet")
+      this.showMessage(MSG_NOTHING)
+      return
+    }
+    const reading = this.speaking || this.speechPending
+    const spoken = this.currentWord()
+    const pausedAt = spoken >= 0 ? spoken : 0
+    const pages = this.panelState.pages
+    const page = spoken >= 0 ? pageOfWord(pages, spoken) : this.panelState.index
+    this.stopSpeech("pick list") // pauses the reading
+    this.resumeAt = reading ? resumeIndex(pausedAt) : null
+    if (!this.panelState.visible) this.panelState.show() // the list is on the panel, so open it
+    const candidates = candidatesOnPage(pages, page < 0 ? this.panelState.index : page)
+    if (candidates.length === 0) {
+      print("[Glow] word list: no hard words on this page")
+      this.render()
+      this.speak(helpPlan(NO_HARD_WORDS), false)
+      return
+    }
+    this.pick = {candidates, selected: 0}
+    print("[Glow] word list: " + candidates.length + " hard words, reading paused")
+    this.showPick()
+  }
+
+  /** Draw the list (it uses the same panel overlay as the word help). */
+  private showPick(): void {
+    if (this.pick === null) return
+    this.helpPanel = pickListText(this.pick.candidates, this.pick.selected)
+    this.panelState.touch()
+    this.render()
+  }
+
+  /** Space, or a number said: explain the highlighted word; reading resumes two words before it afterwards. */
+  pickSelected(): void {
+    const p = this.pick
+    if (p === null) return
+    const c = p.candidates[p.selected]
+    this.pick = null
+    this.helpPanel = null
+    this.resumeAt = this.resumeAt === null ? null : resumeIndex(c.index)
+    this.wordHelp(c.word)
+  }
+
+  /** S while the list is open: close it and resume reading (if it was reading). */
+  private cancelPick(): void {
+    this.pick = null
+    this.helpPanel = null
+    const from = this.resumeAt
+    this.resumeAt = null
+    this.render()
+    print("[Glow] word list cancelled")
+    if (from !== null) this.resumeReading(from)
+  }
+
+  /** For tests: the words of the open list, [] when closed. */
+  get pickWords(): string[] {
+    return this.pick === null ? [] : this.pick.candidates.map((c) => c.word)
+  }
+  /** For tests: the highlighted word of the open list, "" when closed. */
+  get pickHighlighted(): string {
+    return this.pick === null ? "" : this.pick.candidates[this.pick.selected].word
+  }
+  /** For tests: where reading will resume after the help, or null. */
+  get resumeWord(): number | null {
+    return this.resumeAt
   }
 
   /** Drop the word/meaning from the panel and leave the word-help state. Safe to call at any time. */
@@ -950,7 +1066,7 @@ export class GlowReader extends BaseScriptComponent {
   /** Every frame: auto-hide 5 s after the last action (not while busy), and follow the audio word by word. */
   private onUpdate(): void {
     if (this.gestures) this.gestures.tick()
-    const busy = this.busy || this.speechPending || this.speaking
+    const busy = this.busy || this.speechPending || this.speaking || this.pick !== null
     if (this.panelState.tick(busy)) {
       this.render()
       if (!busy && this.session.canSend("HIDE")) this.session.send("HIDE")

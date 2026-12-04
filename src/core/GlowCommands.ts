@@ -22,6 +22,8 @@ export const GlowCommand = {
   SIMPLIFY: "SIMPLIFY",
   /** "What does [word] mean?": one plain sentence, then the word again slowly. Voice carries the word; the key picks one. */
   WORD_HELP: "WORD_HELP",
+  /** Space, while the hard-words list is open: pick the highlighted word (voice: say its number). */
+  WORD_PICK: "WORD_PICK",
   /** "Original": back to the verbatim text. */
   ORIGINAL: "ORIGINAL",
 } as const;

@@ -103,7 +103,7 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 
 ## Word help (decided 2026-12-03)
 
-- **Ask:** voice "what does [word] mean" (exactly one word; also "what does the word X mean", "what is the meaning of X") or key **W**. Both end in `runCommand(GlowCommand.WORD_HELP, word)`. The key has no word to carry, so it takes the word being spoken, else the longest word of the text.
+- **Ask:** voice "what does [word] mean" (exactly one word; also "what does the word X mean", "what is the meaning of X") or key **W**. Voice ends in `runCommand(GlowCommand.WORD_HELP, word)`. Key W has no word to carry, so it opens the pick list (below).
 - **Say:** one plain sentence (about 6th-grade words: at most 25 words, no long words, short on average), then the word alone again at speed 0.6. Two TTS requests, one after the other. The brief's spelling-out of the word is dropped on purpose.
 - **Medical and legal words:** the code adds "Check with your pharmacist." or "Ask the office." itself, from a word list and the model's `kind`, so the wording is fixed.
 - **Never a dose:** a meaning with a digit, a spelled-out amount, a unit (mg, ml, teaspoon...), how-often words or advice ("you should take...") is thrown away and Glow says "I'm not sure what that word means." Only the first sentence is ever used. The prompt asks for the same, but the code checks it again (`src/core/WordHelp.ts`).
@@ -141,3 +141,11 @@ Criterion 6 (read a form field by field and explain each, never fill one) was cu
 - If the check fails, Glow asks once more with a stricter prompt that names the hard words to leave out. If that fails too, it says "I'm not sure how to say that simply."
 - The list was written by hand and checked against public frequency data. It leaves out medical, legal and web words on purpose. It can reject a fine word; add it to the list if that happens. A wrongly rejected word only costs a retry or the "not sure" line.
 - Acronyms and abbreviations (ALL-CAPS like "OTC", "FDA", and "Rx") inside a definition count as hard words, even though they are short. They trigger the same stricter retry. The word being defined may be an acronym.
+
+## Hard-words pick list (key W)
+
+- **W** pauses the reading and lists up to 4 hard words of the page being read (the page of the spoken word, else the page on screen). The panel opens if it was closed. Candidates: words that are not everyday (not 5 letters or fewer, not on `CommonWords.ts`), no numbers or codes, a repeated word once; the most syllables first, then the longest, then the earliest; shown in reading order, numbered.
+- **W** again moves the highlight (`>`), **Space** picks it, **S** cancels. Lens Studio's `Keys` has no Enter key, so Space is the pick key. Voice while the list is open: say the number ("two"). On device a short right pinch does not pick yet (see limitations).
+- The pick goes through the normal word help (meaning, note, slow repeat; the plain-words guard and its retry). Then, if the reading was running when W was pressed, it resumes from two words before the picked word, also after the "not sure" line. S on the list resumes two words before the pause point. If nothing was reading, nothing resumes.
+- No hard word on the page: Glow says "No hard words here. Say the word you want." and stays paused; a spoken "what does X mean" then explains it and the reading resumes two words before the pause point.
+- If the model call fails or there is no token/internet, the error message replaces the panel and the reading does not resume.

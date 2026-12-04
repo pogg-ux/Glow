@@ -35,7 +35,7 @@ Keys stand in for gestures and voice. Every input ends up in the same command ha
 | **R** | Read (test image or camera) | "read this" | right pinch, held 0.5 s |
 | **Y** | Say it simpler | "say it simpler", "simplify" | |
 | **O** | Back to the original text | "original" | |
-| **W** | Explain a word: the word being spoken, else the longest word | "what does [word] mean" | |
+| **W** | Pause and list up to 4 hard words of the page; **W** again moves the highlight, **Space** picks, **S** cancels | "what does [word] mean"; say "two" to pick number 2 | |
 | **P** | Open or close the text panel | "show text" (opens only) | left pinch |
 | **N** | Next page (opens a closed panel) | "next" | |
 | **H** | Hide the panel and forget what was read | "hide" | |
