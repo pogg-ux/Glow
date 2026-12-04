@@ -2,8 +2,8 @@
 // C5 Word help (design brief section 6, criterion 5; "What does [word] mean?").
 // Real read of Props/med-label.png first. Then, with the panel open:
 //   A. voice "what does drowsiness mean" (canned model reply): Glow speaks ONE plain sentence + "Check with your
-//      pharmacist.", then says the word again slowly; the panel shows the word and its meaning while it speaks
-//      and goes back to the label text afterwards.
+//      pharmacist.", then says the word again slowly; the panel shows the word and its meaning through BOTH
+//      (sampled every 50 ms) and goes back to the label text only after the slow repeat has finished.
 //   B. panel closed: the same speech, but nothing about the word is drawn on the panel.
 //   C. a reply with a dose in it is never spoken: Glow says it is not sure, and does not repeat the word.
 //   D. the REAL model for "drowsiness": its reply passes the same checks (one sentence, no digits, pharmacist note).
@@ -22,11 +22,11 @@ const GOOD_REPLY = JSON.stringify({word: "drowsiness", kind: "medical", meaning:
 const DOSE_REPLY = JSON.stringify({word: "dose", kind: "medical", meaning: "A dose is 250 mg of medicine taken twice a day."})
 const WAIT_MS = 30000
 
-async function waitUntil(cond: () => boolean, ms: number): Promise<boolean> {
+async function waitUntil(cond: () => boolean, ms: number, pollMs: number = 100): Promise<boolean> {
   const end = Date.now() + ms
   while (!cond()) {
     if (Date.now() > end) return false
-    await sleep(100)
+    await sleep(pollMs)
   }
   return true
 }
@@ -63,7 +63,13 @@ export class GlowC5WordHelpScenario extends Scenario {
       expect(/\d/.test(a.spoken + a.panel), "A: no digit anywhere").toBe(false)
       expect(reader.panel, "A: the panel shows the word and its meaning").toBe(a.panel)
       expect(reader.panelLabel, "A: no SIMPLIFIED label over the help text").toBe("")
-      expect(await waitUntil(() => reader.spokenLog.length >= spokenStart + 2, WAIT_MS), "A: the word is said again after the meaning").toBe(true)
+      // Sample the panel every 50 ms from the meaning through the slow repeat to the very end.
+      const samples: string[] = []
+      const finished = await waitUntil(() => {
+        samples.push(reader.panel)
+        return reader.spokenLog.length >= spokenStart + 2 && !reader.speaking && !reader.speechPending
+      }, WAIT_MS, 50)
+      expect(finished, "A: the meaning AND the slow word were spoken, and the speech finished").toBe(true)
       const aSpoken = reader.spokenLog.slice(spokenStart)
       expect(aSpoken[0], "A: first utterance is the meaning + note").toBe(a.spoken)
       expect(aSpoken[1], "A: second utterance is the word alone").toBe("drowsiness")
@@ -72,7 +78,12 @@ export class GlowC5WordHelpScenario extends Scenario {
       expect(aSpeeds[1], "A: the word is said slowly").toBe(SLOW_WORD_SPEED)
       expect(aSpeeds[1] < aSpeeds[0], "A: slower than the meaning").toBe(true)
       expect(reader.panelLog.slice(panelStart).indexOf(a.panel) !== -1, "A: the help text was on the panel").toBe(true)
-      expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A: speech finished").toBe(true)
+      // The word and meaning stay up through the slow repeat; the label page comes back only after it has finished.
+      print("[Glow C5] A: " + samples.length + " panel samples through the meaning and the slow repeat")
+      expect(samples.length > 10, "A: sampled through the whole help").toBe(true)
+      const wrong = samples.slice(0, samples.length - 1).filter((p) => p !== a.panel)
+      expect(wrong.length, "A: the word and meaning stay on the panel through the meaning AND the slow repeat (no sample showed anything else)").toBe(0)
+      expect(samples[samples.length - 1], "A: only after the slow repeat finished is the panel back on the label text").toBe(labelPage)
       expect(reader.panel, "A: afterwards the panel is back on the label text").toBe(labelPage)
       expect(reader.session.state !== "wordHelp", "A: word-help state is over").toBe(true)
 

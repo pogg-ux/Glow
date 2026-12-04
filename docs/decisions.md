@@ -107,7 +107,7 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 - **Say:** one plain sentence (about 6th-grade words: at most 25 words, no long words, short on average), then the word alone again at speed 0.6. Two TTS requests, one after the other. The brief's spelling-out of the word is dropped on purpose.
 - **Medical and legal words:** the code adds "Check with your pharmacist." or "Ask the office." itself, from a word list and the model's `kind`, so the wording is fixed.
 - **Never a dose:** a meaning with a digit, a spelled-out amount, a unit (mg, ml, teaspoon...), how-often words or advice ("you should take...") is thrown away and Glow says "I'm not sure what that word means." Only the first sentence is ever used. The prompt asks for the same, but the code checks it again (`src/core/WordHelp.ts`).
-- **Panel:** the word (capitals) and its meaning show only while the panel is open, and only while the help is spoken. A closed panel stays closed.
+- **Panel:** the word (capitals) and its meaning show only while the panel is open. They stay up through the meaning **and** the slow repeat of the word, and the label page comes back only after the slow repeat has finished (or failed, or "stop"/"hide" is said). A closed panel stays closed. The Logger shows `word help: meaning done, now the word slowly` and `word help: done, panel back to the text`. LEAF `glow-c5-word-help` samples the panel every 50 ms through the whole help to check this.
 - **Code:** `src/core/WordHelp.ts` (tested), `GlowReader.wordHelp()`. `Prompts.wordPrompt` (older: syllables, sayItLike) is no longer used by the lens.
 - **Not verified:** no real model reply has been through it yet, and the microphone path is unconfirmed (see `docs/limitations.md`).
 

@@ -566,16 +566,20 @@ export class GlowReader extends BaseScriptComponent {
     this.render()
     // The meaning first; then, if there is one, the word again slowly.
     const slow = result.ok ? helpPlan(result.slowWord) : null
+    // The word and meaning stay on the panel (helpPanel is not cleared) through both, until finishHelp().
     this.speak(helpPlan(result.spoken), false, this.ttsSpeed, () => {
-      if (slow) this.speak(slow, false, SLOW_WORD_SPEED, () => this.finishHelp())
-      else this.finishHelp()
+      if (slow) {
+        print("[Glow] word help: meaning done, now the word slowly (panel keeps the word and meaning)")
+        this.speak(slow, false, SLOW_WORD_SPEED, () => this.finishHelp())
+      } else this.finishHelp()
     })
     return result
   }
 
-  /** Word help is over (its audio ended): the panel goes back to the text, and an audio-only session ends. */
+  /** Word help is over (the slow repeat ended): the panel goes back to the text, and an audio-only session ends. */
   private finishHelp(): void {
     if (this.helpPanel === null) return
+    print("[Glow] word help: done, panel back to the text")
     this.endHelp()
     this.render()
     if (!this.panelState.visible) this.endSession()
