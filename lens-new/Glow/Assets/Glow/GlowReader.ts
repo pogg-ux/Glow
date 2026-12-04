@@ -31,6 +31,7 @@
 import {OpenAI} from "RemoteServiceGateway.lspkg/HostedExternal/OpenAI"
 import {AvaliableApiTypes, RemoteServiceGatewayCredentials} from "RemoteServiceGateway.lspkg/RemoteServiceGatewayCredentials"
 import {readPrompt, simplifyPrompt} from "./Core/Prompts"
+import type {Prompt} from "./Core/Prompts"
 import {SIMPLIFIED_LABEL, decideSimplify} from "./Core/Simplify"
 import {parseReadResult} from "./Core/ReadResult"
 import {gate, CANT_READ_MESSAGE} from "./Core/ConfidenceGate"
@@ -41,7 +42,7 @@ import {PanelState} from "./Core/PanelState"
 import {HIGHLIGHT_HEX, canMark, followSpokenPage, hexToRgb01, pageWithHighlight, pagesMatchTimings} from "./Core/PanelHighlight"
 import {GlowCommand} from "./Core/GlowCommands"
 import {matchVoiceCommand} from "./Core/VoiceCommands"
-import {SLOW_WORD_SPEED, decideWordHelp, matchWordQuestion, pickWordForHelp, wordHelpPrompt} from "./Core/WordHelp"
+import {SLOW_WORD_SPEED, matchWordQuestion, pickWordForHelp, resolveWordHelp} from "./Core/WordHelp"
 import type {WordHelpResult} from "./Core/WordHelp"
 import {GlowGestures} from "./GlowGestures"
 import {BACKDROP_EXTRA_CM, GlowRecordingBackdrop} from "./GlowRecordingBackdrop"
@@ -546,9 +547,11 @@ export class GlowReader extends BaseScriptComponent {
     this.stopSpeech("word help")
     const myGen = this.gen
     if (this.session.canSend("WORD_HELP")) this.session.send("WORD_HELP")
-    let raw: string
+    let result: WordHelpResult
     try {
-      raw = canned !== null ? canned : await this.withTimeout(this.askWordHelp(word, lineWith(text ?? "", word), token), "word help")
+      const context = lineWith(text ?? "", word)
+      const ask = (p: Prompt): Promise<string> => (canned !== null ? Promise.resolve(canned) : this.askWordHelp(p, token))
+      result = await this.withTimeout(resolveWordHelp(word, context, ask), "word help")
     } catch (e) {
       if (myGen !== this.gen) return null
       this.busy = false
@@ -559,7 +562,6 @@ export class GlowReader extends BaseScriptComponent {
     }
     if (myGen !== this.gen) return null // hidden or a new read while it was on its way
     this.busy = false
-    const result = decideWordHelp(word, raw)
     this.lastWordHelp = result
     if (global.deviceInfoSystem.isEditor()) print("[Glow] word help (" + word + "): " + (result.ok ? "ok, " + result.kind : "not sure, " + result.reason))
     this.helpPanel = result.panel
@@ -726,9 +728,8 @@ export class GlowReader extends BaseScriptComponent {
     return RemoteServiceGatewayCredentials.getApiToken(AvaliableApiTypes.OpenAI) === token
   }
 
-  private askWordHelp(word: string, context: string, token: string): Promise<string> {
+  private askWordHelp(p: Prompt, token: string): Promise<string> {
     if (!this.applyToken(token)) return Promise.reject("OpenAI token did not reach Remote Service Gateway")
-    const p = wordHelpPrompt(word, context)
     return OpenAI.chatCompletions({
       model: VISION_MODEL,
       temperature: 0,

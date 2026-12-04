@@ -10,6 +10,7 @@
  */
 
 import { NO_ADVICE } from "./Prompts";
+import { checkPlain } from "./PlainWords";
 import { speakableCase } from "./SpeechText";
 import type { Prompt } from "./Prompts";
 
@@ -19,12 +20,14 @@ export const MEDICAL_NOTE = "Check with your pharmacist.";
 export const LEGAL_NOTE = "Ask the office.";
 /** Spoken when there is no safe meaning to give. */
 export const WORD_HELP_UNSURE = "I'm not sure what that word means.";
+/** Spoken when both tries came back in hard words (the plain-words guard). */
+export const WORD_HELP_NOT_SIMPLE = "I'm not sure how to say that simply.";
 /** TTS speed for the slow repeat of the word (1 = normal). */
 export const SLOW_WORD_SPEED = 0.6;
 
 export type WordKind = "medical" | "legal" | "other";
 
-export type WordHelpFailReason = "empty" | "not-json" | "no-meaning" | "number" | "advice" | "too-long" | "too-hard";
+export type WordHelpFailReason = "empty" | "not-json" | "no-meaning" | "number" | "advice" | "too-long" | "too-hard" | "hard-words" | "same-root";
 
 /**
  * One flat shape for both outcomes (no union to narrow: Lens Studio's compiler does not narrow on `ok`).
@@ -47,6 +50,8 @@ export interface WordHelpResult {
   panel: string;
   /** "" when ok. */
   reason: "" | WordHelpFailReason;
+  /** Hard or same-root words that failed the plain-words guard ([] otherwise); the retry prompt names them. */
+  avoid: string[];
 }
 
 // ---- the question ----
@@ -103,6 +108,7 @@ export function wordHelpPrompt(word: string, context?: string): Prompt {
       "Explain one word to a person who struggles with reading.",
       "Give ONE short sentence, at about a 6th-grade reading level, using short everyday words.",
       'Start the sentence with the word itself, like: "Drowsiness means feeling very sleepy."',
+      "Use only everyday words a child knows. Never use a word from the same root as the word (not \"drowsiness means being drowsy\"). No medical or legal terms.",
       "Never include a number, an amount, a dose, a unit or a time. Never say how much or how often to take anything.",
       "Do not tell the person what to do. Only say what the word means.",
       'Set "kind" to "medical" for health, medicine or body words, "legal" for law, contract, lease or court words, otherwise "other".',
@@ -182,11 +188,12 @@ function parseReply(raw: unknown): { kind: unknown; meaning: string } | "not-jso
   return { kind: rec.kind, meaning: typeof rec.meaning === "string" ? rec.meaning : "" };
 }
 
-function failure(word: string, reason: WordHelpFailReason): WordHelpResult {
+function failure(word: string, reason: WordHelpFailReason, avoid: string[] = []): WordHelpResult {
+  const line = reason === "hard-words" || reason === "same-root" || reason === "too-hard" ? WORD_HELP_NOT_SIMPLE : WORD_HELP_UNSURE;
   return {
-    ok: false, word, kind: "other", meaning: "", note: "", spoken: WORD_HELP_UNSURE, slowWord: word,
-    panel: `${word.toUpperCase()}\n${WORD_HELP_UNSURE}`,
-    reason,
+    ok: false, word, kind: "other", meaning: "", note: "", spoken: line, slowWord: word,
+    panel: `${word.toUpperCase()}\n${line}`,
+    reason, avoid,
   };
 }
 
@@ -202,6 +209,8 @@ export function decideWordHelp(word: string, rawReply: unknown): WordHelpResult 
   if (ADVICE.test(meaning)) return failure(w, "advice");
   const plain = readsPlainly(meaning, w);
   if (!plain.ok) return failure(w, plain.reason as WordHelpFailReason);
+  const everyday = checkPlain(meaning, w); // plain-words guard: common words only, no same-root word
+  if (!everyday.ok) return failure(w, everyday.reason as WordHelpFailReason, everyday.words);
   if (!/[.!?]$/.test(meaning)) meaning += ".";
   if (!new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(meaning)) meaning = `${w}: ${meaning}`;
   const kind = classifyWord(w, parsed.kind);
@@ -216,5 +225,35 @@ export function decideWordHelp(word: string, rawReply: unknown): WordHelpResult 
     slowWord: w,
     panel: `${w.toUpperCase()}\n${note ? `${meaning}\n${note}` : meaning}`,
     reason: "",
+    avoid: [],
   };
+}
+
+/** True when a second, stricter try is worth it (too hard to read, not wrong or unsafe). */
+export function isRetryable(r: WordHelpResult): boolean {
+  return !r.ok && (r.reason === "hard-words" || r.reason === "same-root" || r.reason === "too-hard");
+}
+
+/** The stricter prompt for the retry: names the words to leave out. */
+export function wordHelpRetryPrompt(word: string, context: string | undefined, avoid: readonly string[]): Prompt {
+  const base = wordHelpPrompt(word, context);
+  const list = avoid.length > 0 ? "Do NOT use these words: " + avoid.join(", ") + ". " : "";
+  return {
+    system: base.system + "\nYour last answer used words that were too hard. " + list +
+      "Use only very simple words, at about a 3rd-grade level. Never use a word from the same root as the asked-for word.",
+    user: base.user,
+  };
+}
+
+/**
+ * Ask, check, and if the sentence was too hard ask ONE more time with the stricter prompt. If that is still too
+ * hard, the result is the "not sure how to say that simply" line. `ask` sends a prompt and returns the model's reply;
+ * if it throws, the error goes to the caller.
+ */
+export async function resolveWordHelp(
+  word: string, context: string | undefined, ask: (p: Prompt) => Promise<string>,
+): Promise<WordHelpResult> {
+  const first = decideWordHelp(word, await ask(wordHelpPrompt(word, context)));
+  if (!isRetryable(first)) return first;
+  return decideWordHelp(word, await ask(wordHelpRetryPrompt(first.word, context, first.avoid)));
 }

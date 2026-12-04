@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LEGAL_NOTE, MEDICAL_NOTE, SLOW_WORD_SPEED, WORD_HELP_UNSURE,
+  LEGAL_NOTE, MEDICAL_NOTE, SLOW_WORD_SPEED, WORD_HELP_NOT_SIMPLE, WORD_HELP_UNSURE, resolveWordHelp,
   classifyWord, cleanWord, decideWordHelp, matchWordQuestion, pickWordForHelp, readsPlainly, wordHelpPrompt,
 } from "../src/core/WordHelp";
 
@@ -140,7 +140,10 @@ describe("decideWordHelp: never a guess, never a dose", () => {
   });
   it("rejects a meaning that is too long or too hard for 6th grade", () => {
     unsure(decideWordHelp("exceed", reply(Array(30).fill("go").join(" "))), "too-long");
-    unsure(decideWordHelp("lien", reply("A lien is an encumbrance contingent upon jurisprudential determinations.", "legal")), "too-hard");
+    const hard = decideWordHelp("lien", reply("A lien is an encumbrance contingent upon jurisprudential determinations.", "legal"));
+    expect(hard.ok).toBe(false);
+    expect(hard.reason).toBe("too-hard");
+    expect(hard.spoken).toBe(WORD_HELP_NOT_SIMPLE);
   });
   it("an empty word is nothing", () => {
     const d = decideWordHelp("  ", reply("x"));
@@ -197,5 +200,54 @@ describe("classify, plain reading, prompt", () => {
   it("the slow repeat is slower than normal", () => {
     expect(SLOW_WORD_SPEED).toBeLessThan(1);
     expect(SLOW_WORD_SPEED).toBeGreaterThan(0.25);
+  });
+});
+
+describe("plain-words guard inside word help", () => {
+  const ask = (...replies: string[]) => {
+    const prompts: string[] = [];
+    let i = 0;
+    return { prompts, fn: async (p: { system: string; user: string }) => { prompts.push(p.system); return replies[Math.min(i++, replies.length - 1)]!; } };
+  };
+  it("passes everyday words with no retry", async () => {
+    const a = ask(reply("Drowsiness means feeling very sleepy.", "medical"));
+    const r = await resolveWordHelp("drowsiness", undefined, a.fn);
+    expect(r.ok).toBe(true);
+    expect(a.prompts.length).toBe(1);
+  });
+  it("a hard word is rejected, then retried once with the hard word named", async () => {
+    const a = ask(reply("Drowsiness means a state of somnolence.", "medical"), reply("Drowsiness means feeling very sleepy.", "medical"));
+    const r = await resolveWordHelp("drowsiness", undefined, a.fn);
+    expect(r.ok).toBe(true);
+    expect(r.meaning).toBe("Drowsiness means feeling very sleepy.");
+    expect(a.prompts.length).toBe(2);
+    expect(a.prompts[1]).toContain("Do NOT use these words: somnolence");
+    expect(a.prompts[0]).not.toContain("Do NOT use these words");
+  });
+  it("the same root is rejected, then retried naming it", async () => {
+    const a = ask(reply("Drowsiness means being drowsy.", "medical"), reply("Drowsiness means feeling sleepy.", "medical"));
+    const r = await resolveWordHelp("drowsiness", undefined, a.fn);
+    expect(r.ok).toBe(true);
+    expect(a.prompts[1]).toContain("drowsy");
+  });
+  it("still too hard after the retry: 'not sure how to say that simply', and only two tries", async () => {
+    const a = ask(reply("Drowsiness means somnolence.", "medical"));
+    const r = await resolveWordHelp("drowsiness", undefined, a.fn);
+    expect(r.ok).toBe(false);
+    expect(r.spoken).toBe(WORD_HELP_NOT_SIMPLE);
+    expect(r.panel).toContain(WORD_HELP_NOT_SIMPLE);
+    expect(a.prompts.length).toBe(2);
+  });
+  it("a dose is NOT retried (unsafe, not just hard)", async () => {
+    const a = ask(reply("A dose is 250 mg of medicine.", "medical"));
+    const r = await resolveWordHelp("dose", undefined, a.fn);
+    expect(r.spoken).toBe(WORD_HELP_UNSURE);
+    expect(a.prompts.length).toBe(1);
+  });
+  it("the pharmacist note is not checked", () => {
+    expect(decideWordHelp("drowsiness", reply("Drowsiness means feeling very sleepy.", "medical")).spoken).toContain("pharmacist");
+  });
+  it("the first prompt asks for everyday words and no same-root word", () => {
+    expect(wordHelpPrompt("x").system).toMatch(/same root/);
   });
 });

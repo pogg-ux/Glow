@@ -134,3 +134,9 @@ Criterion 6 (read a form field by field and explain each, never fill one) was cu
 - **Also for word help:** a word taken from the label by key W is said in normal case on the slow repeat; the panel still shows it in capitals.
 - **Known limit:** the 3-letter cutoff means "DO NOT" in capitals is still said from capitals (TTS handles ordinary short words fine); a 4+ letter acronym not on the list (e.g. "UNICEF") would be lowercased.
 - **Code:** `findShoutedWords`, `speakableCase` in `src/core/SpeechText.ts`; tests in `tests/SpeechText.test.ts` and `tests/WordHelp.test.ts`.
+
+## Plain-words guard for word help
+
+- A definition must use everyday words only: every word is 5 letters or fewer, or is on the bundled common-words list (about 2,150 words, `src/core/CommonWords.ts`, with the usual endings). No word may share a root with the word being defined ("drowsiness means being drowsy" is rejected). The "Check with your pharmacist." note is added after the check and is not checked.
+- If the check fails, Glow asks once more with a stricter prompt that names the hard words to leave out. If that fails too, it says "I'm not sure how to say that simply."
+- The list was written by hand and checked against public frequency data. It leaves out medical, legal and web words on purpose. It can reject a fine word; add it to the list if that happens. A wrongly rejected word only costs a retry or the "not sure" line.
