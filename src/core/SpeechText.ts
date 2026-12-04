@@ -13,6 +13,8 @@
  * the highlight stays on "12/7" or "II" while the longer phrase is spoken.
  * The panel still shows the printed text.
  *  - Label abbreviations are spoken as words (see findAbbreviations): "Exp" -> "expiration".
+ *  - SHOUTED words are spoken in normal case (see findShoutedWords): TTS says "DEMO" as "deemo", "demo" correctly.
+ *    The panel keeps the printed text.
  */
 
 import { findDates, spokenDate } from "./DateReader";
@@ -82,6 +84,46 @@ export function findAbbreviations(text: string): FoundAbbreviation[] {
   return out;
 }
 
+/**
+ * ALL-CAPS words that stay as printed: the abbreviations above (their own spoken form is applied separately) and
+ * common acronyms, because lowercasing them ("fda", "hipaa") makes TTS say nonsense. Compared in upper case.
+ */
+const KEEP_CAPS: ReadonlySet<string> = new Set([
+  ...Object.keys(WORD_ABBREVIATIONS), ...Object.keys(UNIT_ABBREVIATIONS),
+  "HIPAA", "COVID", "CPAP", "ASAP", "USPS", "NASA", "FEDEX", "NOTE", "DOB", "SSN",
+].map((w) => w.toUpperCase()));
+
+/** Shouted words shorter than this are left alone: "THE" is fine, but "CVS", "FDA", "USA" must not become "cvs". */
+const MIN_SHOUTED_LETTERS = 4;
+
+/** True for an ALL-CAPS word that should be spoken in normal case. */
+function isShouted(word: string): boolean {
+  if (word.length < MIN_SHOUTED_LETTERS || !/^[A-Z]+$/.test(word)) return false;
+  if (KEEP_CAPS.has(word)) return false;
+  if (/^[IVXLCDM]+$/.test(word)) return false; // looks like a roman numeral: leave it to RomanNumerals
+  return true;
+}
+
+/** The word as TTS should get it: SHOUTED words in normal case, everything else unchanged. */
+export function speakableCase(word: string): string {
+  return isShouted(word) ? word.toLowerCase() : word;
+}
+
+/** ALL-CAPS words, spoken in normal case ("DEMO" -> "demo"). Spoken form only; the panel keeps the print. */
+export function findShoutedWords(text: string): FoundAbbreviation[] {
+  const out: FoundAbbreviation[] = [];
+  const word = /[A-Za-z]+/g; // no lookbehind: the Lens Studio script engine may not support it
+  let m: RegExpExecArray | null;
+  while ((m = word.exec(text)) !== null) {
+    const raw = m[0];
+    const start = m.index;
+    if (/\p{L}/u.test(text[start - 1] ?? "") || /[\p{L}\p{N}]/u.test(text[start + raw.length] ?? "")) continue;
+    if (/\d/.test(text[start - 1] ?? "")) continue; // "250MG", "B12": part of a code, not a word
+    if (isShouted(raw)) out.push({ start, end: start + raw.length, raw, spoken: raw.toLowerCase() });
+  }
+  return out;
+}
+
 const SEPARATOR_WORDS: Readonly<Record<string, string>> = { "/": "slash", "-": "dash", ".": "dot" };
 
 /**
@@ -106,9 +148,11 @@ export function buildSpeech(text: string): SpeechPlan {
   const dates = findDates(text).filter((d) => d.kind !== "named");
   const romans = findRomanNumerals(text);
   const abbreviations = findAbbreviations(text);
+  const shouted = findShoutedWords(text);
 
   const replacements = [
     ...abbreviations.map((a) => ({ start: a.start, end: a.end, raw: a.raw, spoken: a.spoken })),
+    ...shouted.map((a) => ({ start: a.start, end: a.end, raw: a.raw, spoken: a.spoken })),
     ...dates.map((d) => ({ start: d.start, end: d.end, raw: d.raw, spoken: `${spokenNumericDate(d.raw)}, or ${spokenDate(d)}` })),
     ...romans.map((r) => ({ start: r.start, end: r.end, raw: r.raw, spoken: spokenRoman(r) })),
   ]

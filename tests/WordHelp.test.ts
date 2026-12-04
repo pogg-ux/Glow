@@ -155,6 +155,19 @@ describe("decideWordHelp: never a guess, never a dose", () => {
   });
 });
 
+describe("a SHOUTED word from the label is spoken in normal case", () => {
+  it("key W on ZENTROLIX: the slow repeat says zentrolix, the panel still shows capitals", () => {
+    const d = decideWordHelp("ZENTROLIX", reply("Zentrolix is the name of a medicine.", "medical"));
+    expect(d.ok).toBe(true);
+    expect(d.slowWord).toBe("zentrolix");
+    expect(d.panel.startsWith("ZENTROLIX" + String.fromCharCode(10))).toBe(true);
+  });
+  it("short caps words and normal words are untouched", () => {
+    expect(decideWordHelp("FDA", reply("FDA means a government agency for food and drugs.", "other")).slowWord).toBe("FDA");
+    expect(decideWordHelp("exceed", reply("Exceed means to go over.", "other")).slowWord).toBe("exceed");
+  });
+});
+
 describe("classify, plain reading, prompt", () => {
   it("classifies by list and by ending, then by the model", () => {
     expect(classifyWord("Drowsiness", "other")).toBe("medical");

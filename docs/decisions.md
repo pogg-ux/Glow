@@ -125,3 +125,12 @@ The user is looking **at a printed page**, so the page has to stay in the middle
 ## Form helper cut (decided 2026-12-03)
 
 Criterion 6 (read a form field by field and explain each, never fill one) was cut for the Dec 7 deadline: it needs a job application prop, a new vision read for fields, and a form mode for the N key, more than the time left. It is described in `docs/design-brief.md`, section 11, with what is still needed. The brief's cut order named it first.
+
+## SHOUTED words are spoken in normal case (decided 2026-12-03)
+
+- **Problem:** the voice said the printed "DEMO" as "deemo". Capitals make TTS spell-guess a word.
+- **Rule:** for speech only, an ALL-CAPS word of 4 or more letters is lowercased ("DEMO PHARMACY" is spoken "demo pharmacy", "ZENTROLIX" "zentrolix"). The panel keeps the text as printed.
+- **Left alone:** the abbreviation lists (`Rx`, `Qty`, `Exp`, `mg`, `ml`, `TAB`, `CAP`: they keep their own spoken forms, e.g. "prescription", "milligrams"), a few known acronyms (HIPAA, COVID, CPAP, ASAP...), caps words of 3 letters or fewer (THE, FDA, CVS, USA: lowercasing an unknown acronym makes it worse), words that touch a digit (B12), and words made only of roman-numeral letters (left to `RomanNumerals`). Mixed-case words are never touched.
+- **Also for word help:** a word taken from the label by key W is said in normal case on the slow repeat; the panel still shows it in capitals.
+- **Known limit:** the 3-letter cutoff means "DO NOT" in capitals is still said from capitals (TTS handles ordinary short words fine); a 4+ letter acronym not on the list (e.g. "UNICEF") would be lowercased.
+- **Code:** `findShoutedWords`, `speakableCase` in `src/core/SpeechText.ts`; tests in `tests/SpeechText.test.ts` and `tests/WordHelp.test.ts`.

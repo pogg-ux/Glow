@@ -115,7 +115,7 @@ describe("SpeechText — label abbreviations", () => {
   });
 
   it("expands MG and ML after a number", () => {
-    expect(say("ZENTROLIX 250 mg tablets")).toBe("ZENTROLIX 250 milligrams tablets");
+    expect(say("ZENTROLIX 250 mg tablets")).toBe("zentrolix 250 milligrams tablets");
     expect(say("5 ML twice daily")).toBe("5 milliliters twice daily");
     expect(say("10mL")).toBe("10milliliters");
   });
@@ -151,5 +151,90 @@ describe("SpeechText — label abbreviations", () => {
     expect(speech).toContain("quantity: 20 tablets");
     expect(speech).toContain("expiration: 12 slash 7");
     expect(speech).not.toMatch(/\b(Exp|Qty|Rx|mg)\b/);
+  });
+});
+
+import { findShoutedWords, speakableCase } from "../src/core/SpeechText";
+
+describe("SpeechText — SHOUTED words are spoken in normal case", () => {
+  const say = (t: string) => buildSpeech(t).speech;
+
+  it("DEMO is said as demo (TTS reads the capitals as \"deemo\")", () => {
+    expect(say("DEMO PHARMACY")).toBe("demo pharmacy");
+  });
+
+  it("the demo label heading and drug name", () => {
+    expect(say("DEMO PHARMACY\nRx No. 4471\nZENTROLIX 250 mg tablets"))
+      .toBe("demo pharmacy\nprescription No. 4471\nzentrolix 250 milligrams tablets");
+  });
+
+  it("known abbreviations keep their own spoken form and are not just lowercased", () => {
+    expect(say("RX 4471")).toBe("prescription 4471");
+    expect(say("QTY: 20")).toBe("quantity: 20");
+    expect(say("EXP 12/7")).toBe("expiration 12 slash 7, or December seventh");
+    expect(say("TAKE 2 TABS")).toBe("take 2 tablets");
+    expect(say("250 MG")).toBe("250 milligrams");
+  });
+
+  it("known acronyms stay as printed", () => {
+    for (const a of ["HIPAA", "COVID", "CPAP", "ASAP", "USPS", "NASA"]) expect(say(`${a} notice`)).toBe(`${a} notice`);
+  });
+
+  it("short caps words are left alone (FDA, CVS, USA, THE)", () => {
+    expect(say("FDA approved at CVS in the USA")).toBe("FDA approved at CVS in the USA");
+    expect(say("TAKE THE PILL")).toBe("take THE pill"); // 3 letters or fewer stay; 4 or more are lowercased
+  });
+
+  it("mixed case, lowercase and sentence case are untouched", () => {
+    expect(say("Zentrolix tablets, Take with food.")).toBe("Zentrolix tablets, Take with food.");
+  });
+
+  it("words that touch digits or letters-in-a-code are untouched", () => {
+    expect(say("B12 and X5000 and ABCD123 and 12ABCD")).toBe("B12 and X5000 and ABCD123 and 12ABCD");
+  });
+
+  it("roman-numeral-looking caps are left to RomanNumerals", () => {
+    expect(say("Type XVIII")).toBe(say("Type XVIII")); // no crash; not lowercased to xviii
+    expect(say("Type XVIII")).not.toContain("xviii");
+  });
+
+  it("punctuation and line breaks are kept", () => {
+    expect(say("WARNING: MAY CAUSE DROWSINESS.\nDO NOT DRIVE.")).toBe("warning: MAY cause drowsiness.\nDO NOT drive.");
+  });
+
+  it("spokenWords stay one per printed word, so the highlight lines up", () => {
+    const text = "DEMO PHARMACY\nRx No. 4471";
+    const plan = buildSpeech(text);
+    expect(plan.spokenWords).toHaveLength(splitWords(text).length);
+    expect(plan.spokenWords).toEqual(["demo", "pharmacy", "prescription", "No.", "4471"]);
+  });
+
+  it("the printed text is never changed (the panel keeps what was printed)", () => {
+    const text = "DEMO PHARMACY";
+    buildSpeech(text);
+    expect(text).toBe("DEMO PHARMACY");
+    expect(splitWords(text).map((w) => w.word)).toEqual(["DEMO", "PHARMACY"]);
+  });
+
+  it("findShoutedWords lists only what is lowercased, with offsets", () => {
+    const found = findShoutedWords("Go DEMO now, FDA!");
+    expect(found).toEqual([{ start: 3, end: 7, raw: "DEMO", spoken: "demo" }]);
+  });
+
+  it("speakableCase for a single word", () => {
+    expect(speakableCase("ZENTROLIX")).toBe("zentrolix");
+    expect(speakableCase("Zentrolix")).toBe("Zentrolix");
+    expect(speakableCase("FDA")).toBe("FDA");
+    expect(speakableCase("RX")).toBe("RX");
+    expect(speakableCase("")).toBe("");
+  });
+
+  it("the whole label still reads with demo, zentrolix and the rest in normal case", async () => {
+    const { readFileSync } = await import("node:fs");
+    const label = readFileSync(new URL("../docs/props/med-label.txt", import.meta.url), "utf8");
+    const speech = say(label);
+    expect(speech).toContain("demo pharmacy");
+    expect(speech).toContain("zentrolix 250 milligrams");
+    expect(speech).not.toMatch(/DEMO|PHARMACY|ZENTROLIX/);
   });
 });

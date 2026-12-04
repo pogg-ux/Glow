@@ -10,6 +10,7 @@
  */
 
 import { NO_ADVICE } from "./Prompts";
+import { speakableCase } from "./SpeechText";
 import type { Prompt } from "./Prompts";
 
 /** Spoken after a medical word's meaning. */
@@ -191,7 +192,7 @@ function failure(word: string, reason: WordHelpFailReason): WordHelpResult {
 
 /** Turn the model's reply into what to say, or the "not sure" fallback. Never throws. */
 export function decideWordHelp(word: string, rawReply: unknown): WordHelpResult {
-  const w = cleanWord(word);
+  const w = speakableCase(cleanWord(word)); // a SHOUTED word from the label is said in normal case ("DEMO" -> "demo")
   if (w === "") return failure("", "empty");
   const parsed = parseReply(rawReply);
   if (parsed === "not-json") return failure(w, "not-json");
