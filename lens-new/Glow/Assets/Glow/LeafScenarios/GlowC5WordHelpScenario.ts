@@ -24,6 +24,9 @@ import {glowReader} from "./GlowC1ReadVerbatimScenario"
 const GOOD_REPLY = JSON.stringify({word: "drowsiness", kind: "medical", meaning: "Drowsiness means feeling very sleepy."})
 const DOSE_REPLY = JSON.stringify({word: "dose", kind: "medical", meaning: "A dose is 250 mg of medicine taken twice a day."})
 const WAIT_MS = 30000
+// A resumed reading speaks the REST OF THE LABEL (not one short sentence), and the wait starts when its TTS request goes
+// out, so it has to cover the TTS delay plus the whole audio. 30 s was too short (C5 run: still speaking at 25 s).
+const RESUME_WAIT_MS = 120000
 
 async function waitUntil(cond: () => boolean, ms: number, pollMs: number = 100): Promise<boolean> {
   const end = Date.now() + ms
@@ -126,7 +129,7 @@ export class GlowC5WordHelpScenario extends Scenario {
         reader.lastWordHelp = null
         reader.runCommand(GlowCommand.WORD_PICK)
         expect(await waitUntil(() => reader.spokenLog.length >= before + 3, WAIT_MS), "A2: meaning, slow word, then the resumed reading").toBe(true)
-        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A2: speech finished").toBe(true)
+        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, RESUME_WAIT_MS), "A2: speech finished (speaking=" + reader.speaking + ", pending=" + reader.speechPending + ")").toBe(true)
         const resumed = reader.spokenLog[reader.spokenLog.length - 1]
         expect(resumed.length > 0 && resumed.length < fullSpeech.length, "A2: the resumed reading is the rest of the text, not all of it").toBe(true)
         expect(fullSpeech.slice(-30), "A2: it ends where the text ends").toBe(resumed.slice(-30))
@@ -135,7 +138,7 @@ export class GlowC5WordHelpScenario extends Scenario {
         const before = reader.spokenLog.length
         reader.runCommand(GlowCommand.STOP) // S cancels the list and resumes reading
         expect(await waitUntil(() => reader.spokenLog.length >= before + 1, WAIT_MS), "A2: S cancelled the list and reading resumed").toBe(true)
-        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, WAIT_MS), "A2: speech finished").toBe(true)
+        expect(await waitUntil(() => !reader.speaking && !reader.speechPending, RESUME_WAIT_MS), "A2: speech finished (speaking=" + reader.speaking + ", pending=" + reader.speechPending + ")").toBe(true)
       }
       reader.runCommand(GlowCommand.STOP)
       reader.showPanelOnRead = true
