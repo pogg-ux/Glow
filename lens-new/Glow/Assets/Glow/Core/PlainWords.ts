@@ -84,6 +84,21 @@ export function findHardWords(sentence: string, target: string): string[] {
   return out;
 }
 
+/**
+ * Acronyms and abbreviations in the sentence: ALL-CAPS runs of 2+ letters ("OTC", "FDA") and "Rx". They are short, so
+ * the length rule would let them through, but they are no plainer than the long words they stand for. The word being
+ * defined may be one itself.
+ */
+export function findAcronyms(sentence: string, target: string): string[] {
+  const t = target.toLowerCase();
+  const out: string[] = [];
+  for (const w of sentence.match(/[A-Za-z]+/g) ?? []) {
+    const abbreviation = (w.length >= 2 && w === w.toUpperCase()) || w === "Rx";
+    if (abbreviation && w.toLowerCase() !== t && !out.includes(w)) out.push(w);
+  }
+  return out;
+}
+
 /** Words of the sentence that share a root with the target (the target itself is fine). */
 export function findSameRootWords(sentence: string, target: string): string[] {
   const t = target.toLowerCase();
@@ -107,7 +122,7 @@ export interface PlainCheck {
 export function checkPlain(sentence: string, target: string): PlainCheck {
   const sameRoot = findSameRootWords(sentence, target);
   if (sameRoot.length > 0) return { ok: false, reason: "same-root", words: sameRoot };
-  const hard = findHardWords(sentence, target);
+  const hard = [...findAcronyms(sentence, target), ...findHardWords(sentence, target)];
   if (hard.length > 0) return { ok: false, reason: "hard-words", words: hard };
   return { ok: true, reason: "", words: [] };
 }

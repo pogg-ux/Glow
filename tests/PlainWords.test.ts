@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMMON_WORDS } from "../src/core/CommonWords";
 import {
-  FREE_LETTERS, checkPlain, findHardWords, findSameRootWords, isPlainWord, sharesRoot, wordsIn,
+  FREE_LETTERS, checkPlain, findAcronyms, findHardWords, findSameRootWords, isPlainWord, sharesRoot, wordsIn,
 } from "../src/core/PlainWords";
 
 describe("common words list", () => {
@@ -115,9 +115,29 @@ describe("checkPlain: the guard", () => {
   });
   it("punctuation, apostrophes and capitals do not matter", () => {
     expect(wordsIn("Person's \"X-ray\", FEELING!")).toEqual(["person", "s", "x", "ray", "feeling"]);
-    expect(checkPlain("DROWSINESS MEANS FEELING VERY SLEEPY!", "drowsiness").ok).toBe(true);
+    expect(checkPlain("Drowsiness, means \"feeling\" very sleepy!", "drowsiness").ok).toBe(true);
   });
   it("an empty sentence has nothing hard", () => {
     expect(checkPlain("", "x").ok).toBe(true);
+  });
+});
+
+describe("acronyms and abbreviations", () => {
+  it("are found, case kept, the target excepted", () => {
+    expect(findAcronyms("OTC means you can buy it without an Rx from the FDA.", "otc")).toEqual(["Rx", "FDA"]);
+    expect(findAcronyms("A pill is small. I go. It is OK.", "pill")).toEqual(["OK"]);
+  });
+  it("FAIL: an acronym in the definition, even a short one", () => {
+    const c = checkPlain("Refill means getting more of your Rx.", "refill");
+    expect(c.ok).toBe(false);
+    expect(c.reason).toBe("hard-words");
+    expect(c.words).toContain("Rx");
+    expect(checkPlain("A pill you can buy over the counter, called OTC.", "tablet").words).toEqual(["OTC"]);
+  });
+  it("PASS: the word being defined is the acronym", () => {
+    expect(checkPlain("PRN means only when you need it.", "PRN").ok).toBe(true);
+  });
+  it("PASS: single capital letters and ordinary capitalised words", () => {
+    expect(checkPlain("A tablet is a small pill. It is for I.", "tablet").ok).toBe(true);
   });
 });
