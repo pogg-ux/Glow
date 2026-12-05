@@ -12,22 +12,35 @@ Each Veo clip is about 8 s; trim each to the best 3–4 s in the edit.
 - Glasses: describe the look, never the brand. Use the same phrase in every prompt for consistency:
   **"thick black augmented-reality glasses with a wide frame"**
 
-## Shot list
+## Shot list (final, Dec 4)
 
-### A — Bus / crowd (discreet use) — TONIGHT
-Medium shot on a busy city bus at midday. A woman in her 30s wearing thick black augmented-reality glasses with a wide frame holds a folded letter. Without looking up, she makes a small pinch with her right thumb and index finger at chest height and holds it for a moment, then relaxes and listens. Nobody around her notices. Natural light, realistic, handheld documentary style. No on-screen text.
+Actors: a consenting friend (A, B) and Philip (C, D). Attach the actor's front-facing portrait as the reference image.
+Every Preview cut reads the medication label (docs/props/med-label.png), so A–C show a prescription box. D shows a utility bill and has no Preview cut after it.
+Gestures must match the build: right pinch-and-hold = read, left pinch = panel, grab = stop.
 
-### B — Pharmacy (low vision) — TONIGHT
-Medium close-up at a pharmacy counter. A woman in her 70s wearing thick black augmented-reality glasses with a wide frame holds a small medication box close to her face, squinting. She makes a small pinch with her right thumb and index finger near her chest, lowers the box and listens, relieved. Soft fluorescent light, realistic. No on-screen text.
+Rules learned from the first takes:
+- Put the must-haves at the top of the prompt as a numbered "MOST IMPORTANT" list.
+- The pinch is in the air, a hand's width away from the box; the other hand alone holds the box. Otherwise Veo pinches the box corner.
+- The prop stays up until the cut (A–C). Only D puts the paper down.
+- Clear, untinted lenses. No signs, screens or text anywhere (Veo invents fake words on signs).
+- Lips closed; no glowing display in front of the glasses (all Glow UI comes from Preview).
 
-### C — Restaurant menu with friends (dyslexia) — TONIGHT
-Busy casual restaurant, evening. A young man in his 20s wearing thick black augmented-reality glasses with a wide frame sits with two friends who are laughing and talking. He holds a printed menu, makes a quick small pinch with his right hand below the table edge, then glances at the menu with confidence and points to an item. His friends don't notice. Warm light, realistic. No on-screen text.
+### A — Bus, prescription box (friend). Status: redo with the rewritten prompt (pinch touched the box)
+MOST IMPORTANT: left hand holds a small white prescription box at chest height the entire clip; at ~3 s the right hand pinches in the empty air beside her shoulder, away from the box, holds 1 s, relaxes to lap; eyes on the box; lips closed; clear untinted lenses.
+Scene: modern city bus at midday, half full, blue-gray seats, yellow poles, sunny street outside, nobody notices. Medium shot from across the aisle, waist up, both hands and the box in frame. Documentary look, quiet bus ambience. No signs or text.
 
-### D — Kitchen table mail (closing) — THURSDAY
-Close-up at a kitchen table, morning. A middle-aged man wearing thick black augmented-reality glasses with a wide frame holds a utility bill. He makes a small pinch with his left thumb and index finger, reads, nods, sets the bill down and smiles. Warm light, slow push-in, realistic. No on-screen text.
+### B — Pharmacy counter, low vision (friend). Status: redo (tinted lenses, fake-text sign, pinch touched the box)
+MOST IMPORTANT: same four points as A, plus no overhead signs (plain shelving only).
+Action: brings the box close and squints hard (0–2 s), lowers it to chest height, air pinch with the right hand (~3 s), squint softens, relieved nod. Same green sleeveless top and tattoos as A.
+Scene: small neighborhood pharmacy pickup counter, out-of-focus shelves of plain white and amber bottles, pharmacist in a white coat not looking at her. Medium close-up from 45 degrees, soft fluorescent light.
 
-### Spare — Job application at a library — FRI/SAT if budget allows
-Young man at a library table with a job application form, wearing thick black augmented-reality glasses with a wide frame. He makes a small pinch with his right hand, then fills in the form steadily with a pen. Quiet, focused, realistic. No on-screen text.
+### C — Work truck cab, dyslexia (Philip). Status: KEEP (gemini_generated_video_ec8bd38b.mp4), cut 0.5–3.5 s
+Navy work shirt, no logos; prescription box in the left hand the whole clip; right-hand air pinch ~2.3 s; listens; nods. Parked pickup cab at an industrial lot, clipboard, gloves and coffee on the passenger seat. Replaces the restaurant menu (menu didn't match the label read in Preview).
+
+### D — Kitchen table, utility bill (Philip). Status: KEEP (gemini_generated_video_cf0189b0.mp4), cut 1.5–6.0 s (or to 8 s under the closing line)
+Gray T-shirt; holds a bill with a red bar across the top; right-hand pinch ~2.5 s; frown eases; sets the bill down; relieved smile. Morning kitchen, coffee mug, envelopes, keys, slow push-in.
+
+Spare: gemini_generated_video_96a807a9.mp4 (bus with a form; clean air pinch 3.5–5.0 s; drops the form at 6.5 s).
 
 ## Stat card (opening, about 8 s, lines appear one at a time — numbers only, no sources on screen)
 1 — **28% — about 59 million** U.S. adults struggle with everyday reading.
@@ -61,7 +74,7 @@ AI disclosure: Concept clips generated with Google Veo and labeled on screen. Na
 1. Stat card (above).
 2. A (bus) → pinch → **hard cut** → Preview: key 1 reads the label, audio plays.  [caption: "Preview: key 1 = pinch-and-hold"]
 3. B (pharmacy) → pinch → **hard cut** → Preview: panel shown on request, word-by-word highlight.
-4. C (restaurant) → pinch → **hard cut** → Preview: "say it simpler", then W → pick a hard word → plain meaning → reading resumes.
+4. C (work truck) → pinch → **hard cut** → Preview: "say it simpler", then W → pick a hard word → plain meaning → reading resumes.
 5. Preview: blurry label → "can't read this clearly" rejection (honesty beat).
 6. Terminal: tests passing.
 7. D (kitchen, smiling) → "Glow — reads with you."
@@ -74,7 +87,7 @@ Mute the Veo clip audio. Leave the Preview segments silent of narration so Glow'
 2. [A, bus] "Glow reads with you. No phone. No talking out loud. Just a pinch."
 3. [Preview cut] (no narration; Glow's real voice plays)
 4. [B, pharmacy] "For low vision, it reads aloud."
-5. [C, restaurant] "For dyslexia, the words appear only when you ask, highlighted as they're read. Say it simpler, or ask what a word means."
+5. [C, work truck] "For dyslexia, the words appear only when you ask, highlighted as they're read. Say it simpler, or ask what a word means."
 6. [blurry rejection] "And when it can't read something clearly, it says so. It never guesses."
 7. [tests] "Five hundred twenty-seven tests guard every number and date."
 8. [D, kitchen] "Built for Specs. Tested in Lens Studio Preview. Glow. Reads with you."
