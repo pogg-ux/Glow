@@ -29,7 +29,7 @@ Glow reads and explains. It does not give medical or legal advice.
 - **Pure core, thin lens.** All the logic lives in small TypeScript modules with no Lens Studio code in them: the confidence gate, the number guard, simplify, word help, voice and gesture matching, paging, the panel, and word timing. The lens script is a thin layer that connects the camera, OpenAI (vision and text-to-speech) and the Specs gestures to them. Every input (keys, voice, gestures) ends in one command handler, so each path does exactly the same thing.
 - **Tested.** 527 unit tests in 23 files, all passing. They include the safety checks: a changed dose is rejected, a dropped "not" is rejected, room talk is not a command, and a word's meaning with a number in it is never spoken.
 - **LEAF scenarios.** Each done criterion is written as a LEAF scenario that runs in the Lens Studio Preview with the real read path. The scenarios use our own props (a made-up medication label and a blurry copy of it), and a few use a canned model reply so a bad rewrite can be forced.
-- **A human pass.** A person checked the Preview by eye, and we record the results honestly in `leaf/results.md`. That is two manual Preview passes (read verbatim, and the no-guess gate), plus LEAF runs on Dec 3: read verbatim, the no-guess gate, both Say it simpler checks and numbers kept all pass. Word help passes by eye.
+- **A human pass.** A person checked the Preview by eye, and we record the results honestly in `leaf/results.md`. That is two manual Preview passes (read verbatim, and the no-guess gate), plus LEAF runs: read verbatim, the no-guess gate, both Say it simpler checks, numbers kept and word help all pass.
 
 ## Design for Specs
 
@@ -54,7 +54,6 @@ We would rather say these than have you find them:
 - **The word highlight is an estimate.** Text-to-speech gives one total length, so the timing of each word is worked out from word length and punctuation and can drift. The highlight is on the panel, not on the paper.
 - **It needs the internet and an OpenAI token.** The reading, the rewriting and the voice all go through OpenAI. No connection means no reading. Glow saves nothing, and what it read is forgotten on "hide", but the picture and text do go to that service for the request.
 - **Simplify is strict on purpose,** so some rewrites will be rejected and you will hear the original instead. A false reject costs a re-read; a false accept could change a dose.
-- **Word help is checked by eye.** Its LEAF scenario passed by eye; the rerun after the last timing fix is still pending.
 - English only, and no form helper. There are three demo props (a medication label, a job application and a shut-off notice); only the label has been run through Glow so far.
 
 ## What's next

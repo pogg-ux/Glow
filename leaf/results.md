@@ -12,11 +12,11 @@ Props: `docs/props/` only. That folder is the single source for printing and for
 | 3a | Say it simpler: succeeds | `glow-c3-simplify-succeeds` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
 | 3b | Say it simpler: NumberGuard rejects | `glow-c3-numberguard-rejects` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
 | 4 | Numbers preserved | `glow-c4-numbers-kept` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
-| 5 | Word help | `glow-c5-word-help` | `docs/props/med-label.png` | **PASS** by eye 2026-12-03 | **RERUN PENDING** (wait fix in e55283c) |
+| 5 | Word help | `glow-c5-word-help` | `docs/props/med-label.png` | **PASS** by eye 2026-12-03 | **PASS** 2026-12-04 |
 | 6 | Form helper | — | — | not built | — |
 
 "Manual Preview" means keys 1 and 2 pressed in the Preview, with the panel checked by eye by Philip. The Lens Studio log lines are copied below.
-LEAF results are from Philip's Preview runs on 2026-12-03. C5 passed by eye; its LEAF rerun is pending after the wait fix in e55283c.
+LEAF results are from Philip's Preview runs: C1–C4 on 2026-12-03, C5 on 2026-12-04 (after the wait fix in e55283c).
 
 ## How a run is recorded
 
