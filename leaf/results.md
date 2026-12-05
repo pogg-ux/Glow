@@ -7,16 +7,16 @@ Props: `docs/props/` only. That folder is the single source for printing and for
 
 | # | Criterion | Scenario id | Test image | Manual Preview | LEAF scenario |
 |---|-----------|-------------|------------|----------------|---------------|
-| 1 | Read verbatim (panel text only; TTS + highlight not built yet) | `glow-c1-read-verbatim` | `docs/props/med-label.png` | **PASS** 2026-12-02 06:52 | **NOT RUN** |
-| 2 | No-guess gate | `glow-c2-no-guess` | `docs/props/med-label-BLURRY.png` | **PASS** 2026-12-02 06:52 | **NOT RUN** |
-| 3a | Say it simpler: succeeds | `glow-c3-simplify-succeeds` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
-| 3b | Say it simpler: NumberGuard rejects | `glow-c3-numberguard-rejects` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
-| 4 | Numbers preserved | `glow-c4-numbers-kept` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
-| 5 | Word help | `glow-c5-word-help` | `docs/props/med-label.png` | **NOT RUN** | **NOT RUN** |
+| 1 | Read verbatim | `glow-c1-read-verbatim` | `docs/props/med-label.png` | **PASS** 2026-12-02 06:52 | **PASS** 2026-12-03 |
+| 2 | No-guess gate | `glow-c2-no-guess` | `docs/props/med-label-BLURRY.png` | **PASS** 2026-12-02 06:52 | **PASS** 2026-12-03 |
+| 3a | Say it simpler: succeeds | `glow-c3-simplify-succeeds` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
+| 3b | Say it simpler: NumberGuard rejects | `glow-c3-numberguard-rejects` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
+| 4 | Numbers preserved | `glow-c4-numbers-kept` | `docs/props/med-label.png` | **NOT RUN** | **PASS** 2026-12-03 |
+| 5 | Word help | `glow-c5-word-help` | `docs/props/med-label.png` | **PASS** by eye 2026-12-03 | **RERUN PENDING** (wait fix in e55283c) |
 | 6 | Form helper | — | — | not built | — |
 
 "Manual Preview" means keys 1 and 2 pressed in the Preview, with the panel checked by eye by Philip. The Lens Studio log lines are copied below.
-The LEAF scenarios have not run yet, so this file does not claim LEAF passes.
+LEAF results are from Philip's Preview runs on 2026-12-03. C5 passed by eye; its LEAF rerun is pending after the wait fix in e55283c.
 
 ## How a run is recorded
 

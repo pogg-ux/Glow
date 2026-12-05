@@ -56,5 +56,5 @@ What does not work, or is not proven, today. Each entry says which it is.
 ## Not built
 
 - **Form helper (criterion 6)** was cut. See `docs/design-brief.md`, section 11.
-- Only the medication label prop exists. The job application and the shut-off notice props are not made.
+- Three props exist in `docs/props/`: the medication label (plus a blurry copy), a job application and a utility shut-off notice. All use fictional companies and are marked DEMO PROP. Only the medication label has been run through Glow so far.
 - English only; no offline mode.
