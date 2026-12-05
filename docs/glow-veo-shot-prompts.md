@@ -31,8 +31,8 @@ Young man at a library table with a job application form, wearing thick black au
 
 ## Stat card (opening, about 8 s, lines appear one at a time — numbers only, no sources on screen)
 1 — **28% — about 59 million** U.S. adults struggle with everyday reading.
-2 — **9.5% — about 32 million** Americans can't see clearly, even with their glasses.
-3 — **5–17% — an estimated 17 to 58 million** Americans have dyslexia.
+2 — **about 49.5 million** U.S. adults have trouble seeing, even with glasses or contacts.
+3 — **5–10% of people**, possibly as many as 17%, have dyslexia.
 4 — (optional) **2.2 billion** people worldwide have a vision impairment.
 
 Small numbers 1–4 on the card match the credits card. Do NOT add these together; the groups overlap.
@@ -40,8 +40,8 @@ Small numbers 1–4 on the card match the credits card. Do NOT add these togethe
 ## Credits card (end, after "Glow — reads with you.", about 6 s)
 **Sources**
 1. NCES, PIAAC 2023 (literacy Level 1 or below, ages 16–65); count: ProLiteracy
-2. CDC Vision and Eye Health Surveillance System, 2024 estimates
-3. University of Michigan Dyslexia Help (5–17% range) × U.S. Census population, July 2025 (341.8M)
+2. American Foundation for the Blind, from the 2024 National Health Interview Survey
+3. University of Michigan Dyslexia Help
 4. World Health Organization, Blindness and vision impairment fact sheet
 
 **Made with**
@@ -50,9 +50,8 @@ Concept clips: AI-generated (Google Veo) · Narration: AI voice (ElevenLabs) · 
 ## Devpost write-up — Sources section (paste as-is)
 1. NCES, U.S. PIAAC 2023 results: 28% of U.S. adults scored at Level 1 or below in literacy. https://ies.ed.gov/learn/press-release/u-s-adults-score-par-international-average-literacy-skills-below-international-average-numeracy-and
    Count (58.9 million): ProLiteracy. https://www.proliteracy.org/news/us-adults-need-stronger-skills-to-thrive-in-a-changing-world/
-2. CDC VEHSS: 32.17 million people in the U.S. (9.46%) had presenting visual acuity loss in 2024. https://www.cdc.gov/visionhealth/vehss/estimates/vision-loss-prevalence.html
-3. University of Michigan Dyslexia Help: an estimated 5–10% of the population, up to 17%. https://dyslexiahelp.umich.edu/answers/faq/
-   Applied to the U.S. Census Vintage 2025 population of 341.8 million. https://census.gov/newsroom/press-releases/2026/population-growth-slows.html
+2. American Foundation for the Blind: about 49.5 million U.S. adults report trouble seeing, even with glasses or contacts (2024 NHIS). https://afb.org/research-and-initiatives/statistics/adults
+3. University of Michigan Dyslexia Help: an estimated 5–10% of the population, possibly as high as 17%. https://dyslexiahelp.umich.edu/answers/faq/
 4. WHO: at least 2.2 billion people have a near or distance vision impairment. https://www.who.int/news-room/fact-sheets/detail/blindness-and-visual-impairment
 Note: these groups overlap and are not added together.
 
@@ -62,7 +61,7 @@ AI disclosure: Concept clips generated with Google Veo and labeled on screen. Na
 1. Stat card (above).
 2. A (bus) → pinch → **hard cut** → Preview: key 1 reads the label, audio plays.  [caption: "Preview: key 1 = pinch-and-hold"]
 3. B (pharmacy) → pinch → **hard cut** → Preview: panel shown on request, word-by-word highlight.
-4. C (restaurant) → pinch → **hard cut** → Preview: "say it simpler" (if built) or next page.
+4. C (restaurant) → pinch → **hard cut** → Preview: "say it simpler", then W → pick a hard word → plain meaning → reading resumes.
 5. Preview: blurry label → "can't read this clearly" rejection (honesty beat).
 6. Terminal: tests passing.
 7. D (kitchen, smiling) → "Glow — reads with you."
@@ -71,13 +70,13 @@ AI disclosure: Concept clips generated with Google Veo and labeled on screen. Na
 ## Voiceover (ElevenLabs) — about 85 words, calm, warm voice
 Mute the Veo clip audio. Leave the Preview segments silent of narration so Glow's own read-aloud voice is heard.
 
-1. [stat card] "Fifty-nine million American adults struggle with everyday reading. Thirty-two million can't see clearly, even with their glasses. As many as fifty-eight million live with dyslexia. Labels, letters, forms. Print fights back."
+1. [stat card] "Fifty-nine million American adults struggle with everyday reading. Nearly fifty million have trouble seeing, even with glasses. And up to one in ten people have dyslexia. Labels, letters, forms. Print fights back."
 2. [A, bus] "Glow reads with you. No phone. No talking out loud. Just a pinch."
 3. [Preview cut] (no narration; Glow's real voice plays)
 4. [B, pharmacy] "For low vision, it reads aloud."
-5. [C, restaurant] "For dyslexia, the words appear only when you ask, highlighted as they're read."
+5. [C, restaurant] "For dyslexia, the words appear only when you ask, highlighted as they're read. Say it simpler, or ask what a word means."
 6. [blurry rejection] "And when it can't read something clearly, it says so. It never guesses."
-7. [tests] "239 tests guard every number and date."
+7. [tests] "Five hundred twenty-seven tests guard every number and date."
 8. [D, kitchen] "Built for Specs. Tested in Lens Studio Preview. Glow. Reads with you."
 
 ## Rules
