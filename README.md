@@ -42,7 +42,7 @@ Keys stand in for gestures and voice. Every input ends up in the same command ha
 | **S** | Stop speaking | "stop" | grab |
 | **B** | Black backdrop behind the text for video capture (Preview only) | | |
 
-Voice is strict: only a whole utterance that is a command counts ("don't read this" does nothing). Speech recognition and the gestures are **not verified** yet (see `docs/limitations.md`); the keys always work.
+Voice is strict: only a whole utterance that is a command counts ("don't read this" does nothing). Speech recognition works in the Preview ("read this" confirmed with a headset mic); it and the gestures are **not verified on a device** yet (see `docs/limitations.md`). The keys always work.
 
 ## Tests
 

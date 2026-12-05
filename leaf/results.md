@@ -188,3 +188,17 @@ These are kept so the history is honest:
 - **06:40**, compile error `ConfidenceGate.ts(42,57) TS2339`.
   - Cause: Lens Studio's compiler is non-strict and doesn't narrow on `ok`.
   - Fix: the `isParseFailure()` type guard.
+
+## Voice (speech recognition) in the Preview — 2026-12-04, headset mic
+
+PASS. Mic icon on in the Preview, said "read this":
+
+```
+18:55:58 [Glow] listening for "read this"
+18:57:12 [Glow] heard: Read this.
+18:57:16 [Glow] raw reply (test image 1 (med-label)): {"text":"DEMO PHARMACY\n\nR...
+18:57:16 [Glow] read test image 1 (med-label): read in 3520 ms, state reading
+18:57:16 [Glow] speech text: demo pharmacy ...
+18:57:21 [Glow] speaking 367 chars, 33 s
+```
+

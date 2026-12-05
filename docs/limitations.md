@@ -16,10 +16,11 @@ What does not work, or is not proven, today. Each entry says which it is.
 - In the Preview the module may not load or fire; the lens logs "GestureModule unavailable in Preview" once. **Keys stand in for gestures**: 1 or R = read, P = panel, S = stop. Key 1 reads at once, so the 500 ms hold is never exercised in the Preview.
 - Palm tap is deliberately not used (Snap is deprecating it for lenses).
 
-## Voice commands (speech recognition) are not verified
+## Voice commands (speech recognition): verified in the Preview, not on a device
 
 - **What exists:** `GlowReader.startListening()` uses Lens Studio's `AsrModule`. Every final transcript goes to `matchVoiceCommand()` (`src/core/VoiceCommands.ts`, unit-tested) or, for "what does X mean", `matchWordQuestion()`, then `runCommand()`, the same router as the keys and the hand gestures.
-- **What is unverified:** no run so far has shown that `AsrModule` works in the Preview (or on a Spectacles device). All Preview runs in `leaf/results.md` used the keys. The matching logic is tested; the microphone path is not.
+- **Verified in the Preview (2026-12-04, headset mic):** saying "read this" logged `[Glow] heard: Read this.`, then the label was read and spoken. Log lines are in `leaf/results.md`.
+- **Still unverified:** speech recognition on a Spectacles device, and voice commands other than "read this". The LEAF runs used the keys.
 - **How to tell in the Preview:** open the Logger. `[Glow] listening for "read this"` then `[Glow] heard: ...` after you speak means it works. `[Glow] speech recognition unavailable: ...` or `speech recognition error ...` means it does not.
 - **Fallback (always works):** the keyboard keys: 1 / 2 / R = read, Y = simpler, O = original, W = hard-words list (then Space = pick, S = cancel), S = stop, P = open/close the panel, N = next page, H = hide.
 - **Voice is strict on purpose:** only a whole utterance that is a command counts ("read this", "say it simpler", "original", "stop", "show text", "hide", "next", plus a few variants, with "hey Glow" or "please" allowed around it). "Don't read this" or "stop by the store" do nothing. If recognition mishears a word, nothing happens: say it again.

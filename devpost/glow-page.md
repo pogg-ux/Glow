@@ -50,7 +50,7 @@ Adults who can see the page but can't easily get its words: people with low lite
 We would rather say these than have you find them:
 
 - **Preview only.** Glow was built and tested in the Lens Studio Preview. It has not run on physical Specs.
-- **Gestures and voice are not verified.** The hand-gesture code is tested with a fake module but has not been tried on a device. Speech recognition is wired in but not confirmed in the Preview; the keyboard keys always work.
+- **Gestures are not verified, and voice is verified only in the Preview.** The hand-gesture code is tested with a fake module but has not been tried on a device. Saying "read this" into a headset mic worked in the Preview; it has not run on Specs. The keyboard keys always work.
 - **The word highlight is an estimate.** Text-to-speech gives one total length, so the timing of each word is worked out from word length and punctuation and can drift. The highlight is on the panel, not on the paper.
 - **It needs the internet and an OpenAI token.** The reading, the rewriting and the voice all go through OpenAI. No connection means no reading. Glow saves nothing, and what it read is forgotten on "hide", but the picture and text do go to that service for the request.
 - **Simplify is strict on purpose,** so some rewrites will be rejected and you will hear the original instead. A false reject costs a re-read; a false accept could change a dose.
